@@ -4,6 +4,7 @@
     { "slug": "linearity-testing", "date": "05.2026" },
     { "slug": "low-degree-testing", "date": "06.2026", "builds_on": ["linearity-testing"] },
     { "slug": "interactive-proofs", "date": "08.2026", "builds_on": ["low-degree-testing"] },
+    { "slug": "pcp", "date": "11.2026", "builds_on": ["linearity-testing", "low-degree-testing", "interactive-proofs"] },
     { "slug": "fri", "date": "12.2026", "builds_on": ["low-degree-testing"] }
   ]
 }

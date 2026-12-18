@@ -34,6 +34,9 @@ local function read_config(meta)
   fh:close()
 end
 
+-- what LaTeX's \ref prints for an unnumbered environment: the last number set
+local current_label = '??'
+
 local function sec_prefix()
   if sec[1] == 0 then return '' end
   return tostring(sec[1]) .. '.'
@@ -116,9 +119,10 @@ local function process_env(div, envname)
     local c = env.counter
     counters[c] = (counters[c] or 0) + 1
     num = (env.within == 'section' and sec_prefix() or '') .. counters[c]
+    current_label = num
   end
   if label then
-    labels[label] = { num = num or '??', kind = env.name }
+    labels[label] = { num = num or current_label, kind = env.name }
     div.identifier = label
   end
 
@@ -214,6 +218,7 @@ local function process_header(h)
     local parts = {}
     for i = 1, lvl do parts[#parts + 1] = tostring(sec[i]) end
     local num = table.concat(parts, '.')
+    current_label = num
     local inls, l = pull_label_inlines(h.content)
     h.content = inls
     local label = l or (h.identifier ~= '' and h.identifier or nil)
@@ -226,10 +231,18 @@ local function process_header(h)
 end
 
 local function process_figure(f)
+  local cap = f.caption.long
+  -- like LaTeX: a figure without \caption gets no number and no caption
+  if #cap == 0 or pandoc.utils.stringify(cap) == '' then
+    if f.identifier ~= '' then labels[f.identifier] = { num = current_label, kind = 'Figure' } end
+    f.caption.long = {}
+    f.content = number_blocks(f.content)
+    return f
+  end
   fig_count = fig_count + 1
   local num = tostring(fig_count)
+  current_label = num
   if f.identifier ~= '' then labels[f.identifier] = { num = num, kind = 'Figure' } end
-  local cap = f.caption.long
   local lab = pandoc.Span({ pandoc.Str('Figure ' .. num .. ':') }, pandoc.Attr('', { 'fig-label' }))
   if cap[1] and (cap[1].t == 'Plain' or cap[1].t == 'Para') then
     cap[1].content:insert(1, pandoc.Space())

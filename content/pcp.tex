@@ -1,0 +1,1341 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{palatino}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{cite}
+\usepackage{tikz}
+\usepackage{float}
+
+\usetikzlibrary{arrows.meta, positioning, fit, calc}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+\newtheorem{construction}[theorem]{Construction}
+
+\newcounter{algorithm}[section]
+\renewcommand{\thealgorithm}{\thesection.\arabic{algorithm}}
+
+\newcommand{\Pclass}{\mathsf{P}}
+\newcommand{\NP}{\mathsf{NP}}
+\newcommand{\coNP}{\mathsf{coNP}}
+\newcommand{\IP}{\mathsf{IP}}
+\newcommand{\MA}{\mathsf{MA}}
+\newcommand{\BPP}{\mathsf{BPP}}
+\newcommand{\PCP}{\mathsf{PCP}}
+\newcommand{\LPCP}{\mathsf{LPCP}}
+\newcommand{\QESAT}{\mathsf{QESAT}}
+\newcommand{\PSPACE}{\mathsf{PSPACE}}
+\newcommand{\NEXP}{\mathsf{NEXP}}
+\newcommand{\OSAT}{\mathsf{OSAT}}
+\newcommand{\poly}{\mathrm{poly}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\NTIME}{\mathsf{NTIME}}
+\newcommand{\LDT}{\mathrm{LDT}}
+\newcommand{\bits}{\mathrm{bits}}
+
+\newenvironment{algorithm}[1][]{
+  \refstepcounter{algorithm}
+  \par\noindent\textbf{Algorithm \thealgorithm}
+  \if\relax\detokenize{#1}\relax\else~\textbf{(#1)}\fi
+  \par
+}{}
+
+\usepackage{titlesec}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing{\subsection}{0pt}{10pt}{4pt}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection.}{0.5em}{}
+\titlespacing{\subsubsection}{0pt}{10pt}{4pt}
+
+\title{\textbf{Probabilistically Checkable Proofs}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+We begin by recalling the definition of the complexity class $\NP$:
+
+\begin{definition}
+A language $L$ is in $\NP$ if there exists a polynomial-time verifier $V$
+such that:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] For every $x \in L$, there exists a witness
+    $w$ with $|w|\le\poly(|x|)$ such that $V(x, w) = 1$
+    \item[\textbf{Soundness.}] For every $x \notin L$ and every witness $w$, $V(x, w) = 0$
+\end{description}
+\end{definition}
+
+In this setting, the verifier $V$ receives and reads the entire witness $w$ before deciding whether to \emph{accept} or \emph{reject}. This can be expensive when $w$ is long. This raises the question: \emph{is reading all of $w$ really necessary or could the verifier instead inspect only a small number of randomly chosen locations of a proof $\pi$?} It is not enough to simply query locations of $w$ itself since the unqueried areas may contain errors. Instead, the proof $\pi$ is represented by a robust encoding of $w$ that can be verified through a small number of local checks. A verifier can then determine whether or not a proof $\pi$ is valid with high probability while reading only a small fraction of $\pi$. The resulting model is that of a \emph{probabilistically checkable proof}.
+
+\begin{remark}
+The comparison with an interactive proof is worth making precise. Unlike in an interactive proof, where the prover may adopt an adaptive cheating strategy in response to verifier messages, $\pi$ is fixed before verifier randomness is even sampled. Thus, $\pi$ must be consistent with every possible sequence of queries.
+\end{remark}
+
+\textbf{Notation.} Let the constants $\varepsilon_c$, $\varepsilon_s$ denote the completeness error and soundness error.
+
+\begin{definition}
+\label{def:PCP}
+A probabilistically checkable proof system for a language $L$ is a pair $(P, V)$ where $P$ is a computationally unbounded prover and $V$ is a probabilistic polynomial-time verifier that, given oracle access to a proof string $\pi$, outputs either $1$ (to accept) or $0$ (to reject). We write $V^{\pi}(x; r)$ for the output of $V$ on instance $x$ with randomness $r$ given oracle access to the proof string $\pi$. The pair $(P,V)$ must satisfy:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] For every $x \in L$, letting $\pi := P(x)$,
+    $
+        \Pr_{r}\bigl[V^{\pi}(x;r) = 1\bigr] \ge 1 - \varepsilon_c
+    $
+    \item[\textbf{Soundness.}] For every $x \notin L$ and any (possibly
+    cheating) proof $\tilde\pi$,
+    $
+        \Pr_{r}\bigl[V^{\tilde\pi}(x;r) = 1\bigr] \le \varepsilon_s
+    $
+\end{description}
+Furthermore, we refer to $\pi$ as a probabilistically checkable proof.
+\end{definition}
+
+\begin{definition}
+For an alphabet $\Sigma$ and functions $\ell, q, r : \N \to \N$ (each as a function of $|x|$), we denote by $\PCP[\varepsilon_c, \varepsilon_s, \Sigma, \ell, q, r]$ the class of languages admitting probabilistically checkable proof systems with completeness error $\varepsilon_c$, soundness error $\varepsilon_s$, proof alphabet $\Sigma$, proof length $\ell$, query complexity $q$, and randomness complexity $r$.
+\end{definition}
+
+\newpage
+
+This computational model is somewhat idealized. The verifier $V$ is granted ``oracle access'' to a proof string $\pi$ meaning $V$ can directly query any position of $\pi$. In an actual protocol, however, $\pi$ is held by the prover so the verifier cannot access an arbitrary location of $\pi$ without communicating with the prover. It is therefore natural to ask whether oracle access can be replaced by \emph{interaction} while retaining the low query complexity of the probabilistically checkable proof (PCP) model.
+
+\medskip
+
+Consider the following naive approach: the prover $P$ simply sends the entire proof string $\pi$ to the verifier $V$ who proceeds to make $q(n)$ queries to $\pi$. Here, soundness is preserved since $\pi$ is fixed before any queries are made as required (see the above Remark); however, transmitting the entire proof requires $\ell(n)$ symbols of communication so the computational savings from making only $q(n)=O(1)$ queries disappears upon receiving the entire proof. Thus, the most direct approach to realize the probabilistically checkable proof oracle must involve the verifier explicitly requesting the queried locations. This gives the following naive protocol.
+
+\bigskip
+
+\begin{algorithm}[A Naive Protocol]
+\label{alg:naive-pcp}
+\begin{enumerate}
+    \item $P$ computes $\pi := P_{\mathrm{PCP}}(x, w)$.
+    \item $V$ samples randomness $r$ and determines the query set $Q$.
+    \item $V$ sends $Q$ to $P$ and $P$ sends $\pi|_Q$ to $V$.
+    \item $V$ accepts iff $V_{\mathrm{PCP}}^{\pi|_Q}(x; r) = 1$.
+\end{enumerate}
+\end{algorithm}
+
+This does not work. After $P$ learns the query set $Q$, it is free to choose values for $\pi|_Q$ adaptively and there is no way to guarantee that these answers are consistent with the proof string $\pi$. Thus, there needs to be a way to \emph{bind} $P$ to $\pi$ before determining the query set $Q$. This can be accomplished using a \emph{hash-based commitment scheme}.
+
+\smallskip
+
+\textbf{Notation.} Let $\{H_\lambda\}_{\lambda \in \N}$ denote a family of \emph{collision-resistant} hash functions.
+
+\begin{construction}
+\label{ex:merkle} We present a construction of a hash-based commitment scheme using a merkle tree.\\  Fix a collision-resistant hash function $h : \{0,1\}^{2\lambda} \to \{0,1\}^\lambda$. Given a vector $\pi = (\pi_1, \ldots, \pi_n)$ with $n = 2^d$, we hash each entry to form nodes and then we proceed to repeatedly hash pairs of nodes to build a tree. The commitment is the root $c$. For example, consider $n=4$:
+
+\[
+    \ell_i := h(\pi_i), \qquad
+    \ell_{12} := h(\ell_1 \| \ell_2), \qquad \ell_{34} := h(\ell_3 \| \ell_4),
+    \qquad c := h(\ell_{12} \| \ell_{34})
+\]
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    every node/.style={font=\small},
+    box/.style={draw, minimum width=1.3cm, minimum height=0.7cm, align=center, thick}
+]
+% Level 3: root
+\node[box] (c) at (2.5, 3.6) {$c$};
+% Level 2: internal nodes
+\node[box] (l12) at (0.75, 2.4) {$\ell_{12}$};
+\node[box] (l34) at (4.25, 2.4) {$\ell_{34}$};
+% Level 1: leaf hashes
+\node[box] (l1) at (0, 1.2) {$\ell_1$};
+\node[box] (l2) at (1.5, 1.2) {$\ell_2$};
+\node[box] (l3) at (3.5, 1.2) {$\ell_3$};
+\node[box] (l4) at (5, 1.2)   {$\ell_4$};
+% Level 0: data entries
+\node[box] (pi1) at (0, 0)   {$\pi_1$};
+\node[box] (pi2) at (1.5, 0) {$\pi_2$};
+\node[box] (pi3) at (3.5, 0) {$\pi_3$};
+\node[box] (pi4) at (5, 0)   {$\pi_4$};
+% Edges
+\draw[thick] (c) -- (l12);
+\draw[thick] (c) -- (l34);
+\draw[thick] (l12) -- (l1);
+\draw[thick] (l12) -- (l2);
+\draw[thick] (l34) -- (l3);
+\draw[thick] (l34) -- (l4);
+\draw[thick] (l1) -- (pi1);
+\draw[thick] (l2) -- (pi2);
+\draw[thick] (l3) -- (pi3);
+\draw[thick] (l4) -- (pi4);
+\end{tikzpicture}
+\label{fig:merkle-commit}
+\end{figure}
+
+In order to open $\pi_i$, it suffices to reveal $\pi_i$ along with sibling nodes down the authentication path. The verifier can then recompute every hash along the authentication path and ensure that the recomputed root equals $c$. Note that this only requires revealing $O(\log n)$ hashes rather than all of $\pi$.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    every node/.style={font=\small},
+    box/.style={draw, minimum width=1.3cm, minimum height=0.7cm, align=center},
+    pathnode/.style={box, fill=black!15, thick},
+    sibnode/.style={box, fill=white, thick, dashed},
+    plain/.style={box, thin}
+]
+% Level 3: root
+\node[pathnode] (c) at (2.5, 3.6) {$c$};
+% Level 2: internal nodes
+\node[pathnode] (l12) at (0.75, 2.4) {$\ell_{12}$};
+\node[sibnode]  (l34) at (4.25, 2.4) {$\ell_{34}$};
+% Level 1: leaf hashes
+\node[pathnode] (l1) at (0, 1.2) {$\ell_1$};
+\node[sibnode]  (l2) at (1.5, 1.2) {$\ell_2$};
+\node[plain]    (l3) at (3.5, 1.2) {$\ell_3$};
+\node[plain]    (l4) at (5, 1.2)   {$\ell_4$};
+% Level 0: data entries
+\node[pathnode] (pi1) at (0, 0)   {$\pi_1$};
+\node[plain]    (pi2) at (1.5, 0) {$\pi_2$};
+\node[plain]    (pi3) at (3.5, 0) {$\pi_3$};
+\node[plain]    (pi4) at (5, 0)   {$\pi_4$};
+% Edges
+\draw[thick] (c) -- (l12);
+\draw[thick] (c) -- (l34);
+\draw[thick] (l12) -- (l1);
+\draw[thick] (l12) -- (l2);
+\draw[thick] (l34) -- (l3);
+\draw[thick] (l34) -- (l4);
+\draw[thick] (l1) -- (pi1);
+\draw[thick] (l2) -- (pi2);
+\draw[thick] (l3) -- (pi3);
+\draw[thick] (l4) -- (pi4);
+\end{tikzpicture}
+\label{fig:merkle}
+\end{figure}
+\end{construction}
+
+\begin{remark}
+Note that the committer cannot later change any entry $\pi_i$ to some $\pi_i' \neq \pi_i$ without changing $c$ unless they find a collision somewhere along the authentication path. Since $h$ is assumed to be collision-resistant, no efficient committer can find such a collision so $c$ effectively fixes $\pi$. \\ This property is referred to as binding.
+\end{remark}
+
+We can now revise the naive approach using this construction.
+
+\bigskip
+
+\begin{algorithm}[Kilian's Protocol]
+\label{alg:kilian}
+\begin{enumerate}
+    \item $V$ samples $h \gets H_\lambda$ and sends $h$ to $P$.
+    \item $P$ computes $\pi := P_{\mathrm{PCP}}(x, w)$ and commitment $c$ using the above construction. \\ $P$ sends $c$ to $V$.
+    \item $V$ samples randomness $r$ and sends $r$ to $P$.
+    \item $P$ determines the query set $Q$. $P$ computes the authentication path $\mathsf{auth}_i$ for all $i \in Q$. \\ $P$ sends $\pi|_Q$ and $\{\mathsf{auth}_i\}_{i \in Q}$ to $V$.
+    \item $V$ accepts iff $V_{\mathrm{PCP}}^{\pi|_Q}(x; r) = 1$ and $\mathsf{auth}_i$ correctly verifies $\pi_i$ against $c$ for all $i \in Q$.
+\end{enumerate}
+\end{algorithm}
+
+This resolves the gap in the naive protocol. $P$ now commits to $\pi$ before learning the query set $Q$ as required. Thus, the use of a commitment scheme allows an \emph{interactive proof} to realize the ``oracle access`` assumed by the probabilistically checkable proof model.
+
+\begin{remark}
+The protocol efficiency closely tracks that of the underlying PCP:
+the prover runs in time $\mathsf{time}(P_{\mathrm{PCP}}) + O_\lambda(\ell)$, where the extra term comes from building a merkle tree over a proof of length $\ell$; the verifier runs in time $\mathsf{time}(V_{\mathrm{PCP}}) + O_\lambda(q \log \ell)$, where the extra terms comes from checking the $q$ authentication paths; and the total communication is $O(q \log \ell)$ as an authentication path has length $O(\log \ell)$ for each of the $q$ queried positions.
+\end{remark}
+
+\begin{remark}
+Note that the soundness guarantee here is only computational. It reduces to the collision resistance of $H_\lambda$, i.e. $P$ is unable to provide a valid authentication path to a different (cheating) value at the same position without exhibiting a collision in $H_\lambda$. This computational qualification is unavoidable. Since $h$ maps a larger domain to a smaller codomain, collisions exist by the pigeonhole principle, and an unbounded prover could find such a collision. Thus, a hash commitment can only provide soundness against computationally bounded provers that are unable to find such collisions \emph{efficiently}. This is exactly the relaxation of an \emph{argument system}.
+
+\begin{definition}
+\label{def:argument-system}
+Let $L$ be a language and let $\lambda \in \mathbb{N}$ be a security parameter. An argument system for $L$ is defined exactly as an interactive proof system except that soundness is only required to hold against computationally bounded cheating provers. That is, for every non-uniform family of cheating provers $\tilde P = \{\tilde P_\lambda\}_{\lambda \in \mathbb{N}}$ with $\tilde P_\lambda$ running in time $\poly(\lambda)$, there exists a negligible function $\operatorname{negl}(\cdot)$ such that for every $x \notin L$,
+\[
+    \Pr_{r}\bigl[\langle \tilde P_\lambda(x), V(x;r) \rangle = 1\bigr] \le \operatorname{negl}(\lambda)
+\]
+\end{definition}
+\end{remark}
+
+This is the sense in which probabilistically checkable proof systems are useful in practice. By applying techniques like the above, any probabilistically checkable proof can be converted into an \emph{interactive argument} whose \emph{prover time}, \emph{verifier time}, and \emph{communication} scale with those of the underlying probabilistically checkable proof system.
+
+
+\section{Linear PCP}
+
+\begin{definition}
+Let $\mathbb{F}$ be a field. Let $\pi \in \mathbb{F}^\ell$. We write
+$f_\pi : \mathbb{F}^\ell \to \mathbb{F}$ for the linear function
+$f_\pi(x) := \langle \pi, x \rangle$.
+\end{definition}
+
+\begin{definition}
+\label{def:lpcp}
+Let $\mathbb{F}$ be a field. A linear probabilistically checkable
+proof (LPCP) system for a language $L$ over $\mathbb{F}$ is a pair
+$(P,V)$, defined exactly as a probabilistically checkable proof system, except with the following modifications:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] For every $x \in L$, letting
+    $\pi := P(x) \in \mathbb{F}^\ell$,
+    $
+        \Pr_{r}\bigl[V^{f_\pi}(x;r) = 1\bigr] \ge 1-\varepsilon_c
+    $
+    \item[\textbf{Soundness.}] For every $x\notin L$ and every
+    $\tilde\pi \in \mathbb{F}^\ell$,
+    $
+        \Pr_r\bigl[V^{f_{\tilde\pi}}(x;r)=1\bigr] \le \varepsilon_s
+    $
+\end{description}
+i.e. the honest proof is always a linear function and soundness is only required to hold against any cheating proof that is also a linear function rather than against any arbitrary cheating oracle.
+\end{definition}
+
+\begin{remark}
+This is a meaningful restriction relative to Definition~\ref{def:PCP}. Bridging this gap, i.e. converting a LPCP for $L$ to a PCP for $L$, requires the addition of a linearity test which verifies that the queried oracle is indeed close to some linear function.
+\end{remark}
+
+This restriction may seem severe but it costs us little in terms of the generality of $L$:
+
+\begin{theorem}
+\label{thm:np-lpcp}
+$
+    \NP \subseteq \LPCP\bigl[\varepsilon_c=0,\ \varepsilon_s=\tfrac12,\
+    \Sigma=\{0,1\},\ \ell = O(n^2),\ q=O(1),\ r=O(n)\bigr]
+$
+\end{theorem}
+
+We consider the problem of \emph{quadratic equation satisfiability} ($\QESAT$). This problem is $\NP$-complete.
+
+\begin{definition}
+Let $p_1, \dots, p_m \in \mathbb{F}[X_1,\dots,X_n]$ be polynomials of total degree at
+most $2$. This is a system of $m$ quadratic equations in $n$ variables over $\mathbb{F}$. We say an assignment $a = (a_1,\dots,a_n) \in \mathbb{F}^n$ satisfies the system $(p_1,\dots,p_m)$ if $p_i(a_1,\dots,a_n) = 0$ for every
+$i \in [m]$.
+
+Using this, we define the language:
+\[
+    \QESAT(\mathbb{F}) := \bigl\{(p_1,\dots,p_m) \mid \exists\, a \in \mathbb{F}^n
+    \text{ such that } a \text{ satisfies } (p_1,\dots,p_m)\bigr\}
+\]
+\end{definition}
+
+We build towards the construction of a linear PCP for $\QESAT$.
+
+\subsection{Linear PCP for Linear Equations}
+
+Fix a field $\mathbb F$. Let $M \in \mathbb F^{m\times \ell}$ and $c \in \mathbb F^m$.
+
+Define the language:
+\[
+    L_{\mathsf{Lin}} := \{(M,c) : \exists\, b \in \mathbb F^\ell \text{ st. } c = Mb\}
+\]
+
+We proceed to provide a linear PCP for $L_{\mathsf{Lin}}$.
+
+\medskip
+\begin{algorithm}[LPCP for Linear Equations]
+\label{alg:linear-eq}
+\smallskip
+Given oracle access $f_b$ to the claimed proof $b \in \mathbb F^\ell$:
+\begin{enumerate}
+    \item Sample $r \gets \mathbb F^m$
+    \item Query $f_b$ at $q := M^\top r$ to get
+    $\langle b, q \rangle$
+    \item Accept iff $\langle c, r \rangle = \langle b, q \rangle$
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+\begin{proposition}
+\label{prop:linear-eq}
+Algorithm~\ref{alg:linear-eq} is a linear PCP for $L_{\mathsf{Lin}}$ with  $\varepsilon_c = 0$, $\varepsilon_s = \tfrac{1}{|\mathbb F|}$, $q=1$, $r=m$.
+\end{proposition}
+
+\begin{remark}
+Note that the algorithm makes exactly $1$ query at $q := M^\top r$ so the query complexity is $1$. Furthermore, it samples $r \in \mathbb F^m$ uniformly so it takes $m\log|\mathbb F|$ random bits.
+\end{remark}
+
+We present the \emph{polynomial identity lemma} to apply in the analysis of the protocol:
+\begin{lemma}
+\label{lem:pil}
+Let $p(x_1,\ldots,x_m) = \sum_{i=1}^m c_i x_i$ be a nonzero linear function over a field $\mathbb F$. Then:
+\[
+    \Pr_{r \gets \mathbb F^m}\bigl[p(r) = 0\bigr] \le \dfrac{1}{|\mathbb F|}
+\]
+\end{lemma}
+
+\begin{proof}
+    See \emph{Interactive Proofs}.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:linear-eq}]
+    We verify completeness and soundness for Algorithm~\ref{alg:linear-eq}.
+
+    \textbf{Completeness.} Suppose $c = Mb$. Then:
+    \[\langle c, r \rangle = \langle Mb, r\rangle = \langle b, M^\top r \rangle = \langle b, q \rangle \qquad \forall r \in \mathbb F^m\]
+    The verifier accepts with probability $1$.
+
+    \medskip
+
+    \textbf{Soundness.} Suppose $(M,c)\notin L_{\mathsf{Lin}}$. Fix any proof $\tilde b \in \mathbb F^\ell$. It follows that $c \ne M \tilde b$. Then:
+    \[
+    \Pr_r\bigl[\langle c, r\rangle = \langle \tilde b, q\rangle \bigr]
+    = \Pr_r\bigl[ \langle c, r \rangle = \langle \tilde  b, M^\top r\rangle\bigr]
+    = \Pr_r\bigl[\langle c - M \tilde b, r \rangle = 0 \bigr]
+    = \Pr_r\bigl[\textstyle\sum_{i} (c-M \tilde b)_i\, r_i = 0\bigr]
+    \le \frac{1}{|\mathbb F|}
+    \]
+Note that $c \ne M \tilde b$ implies that $p(x_1,\ldots,x_m) := \sum_{i} (c-M \tilde b)_i x_i$ is nonzero so the above bound follows directly from Lemma~\ref{lem:pil}.
+\end{proof}
+
+\subsection{Linear PCP for Tensor Structure}
+
+\begin{definition}
+\label{def:outer-product}
+For $u,v \in \mathbb F^n$, the outer product $u \otimes v \in \mathbb F^{n\times n}$ is defined entrywise by
+$(u\otimes v)_{ij} := u_iv_j$. We write $\mathsf{flat}(u\otimes v) \in \mathbb F^{n^2}$ for its flattening indexed by pairs $(i,j) \in [n]\times[n]$.
+\end{definition}
+
+Fix a field $\mathbb F$.
+Define the language:
+\[
+    L_{\mathsf{Tensor}} := \bigl\{(a,b) \in \mathbb F^n \times \mathbb F^{n^2} :
+    b = \mathsf{flat}(a\otimes a)\bigr\}
+\]
+
+We proceed to provide a linear PCP for $L_{\mathsf{Tensor}}$.
+
+\bigskip
+\begin{algorithm}[LPCP for Tensor Structure]
+\label{alg:tensor}
+\smallskip
+Given oracle access $f_a$ and $f_b$ to the claimed proof $a,b \in \mathbb{F}^n$:
+\begin{enumerate}
+    \item Sample $s,t \gets \mathbb F^n$
+    \item Query $f_b$ at $\mathsf{flat}(s\otimes t)$ to get
+    $\langle b, \mathsf{flat}(s\otimes t)\rangle$
+    \item Query $f_a$ at $s$ and at $t$ to get $\langle a,s\rangle$
+    and $\langle a,t\rangle$
+    \item Accept iff
+    $\langle b, \mathsf{flat}(s\otimes t) \rangle = \langle a, s\rangle
+    \cdot \langle a, t \rangle$
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+\begin{proposition}
+\label{prop:tensor}
+Algorithm~\ref{alg:tensor} is a linear PCP for $L_{\mathsf{Tensor}}$ with
+$\varepsilon_c = 0$, $\varepsilon_s = \tfrac{2|\mathbb F|-1}{|\mathbb F|^2}$, $q=3$, $r=2n$.
+\end{proposition}
+
+\begin{remark}
+Note that the algorithm makes exactly $3$ queries at $s$ and $t$ to $f_a$ and at $\mathsf{flat}(s\otimes t)$ to $f_b$ so the query complexity is $3$. Furthermore, it samples $s,t \in \mathbb F^n$ uniformly so it takes $2n\log|\mathbb F|$ random bits.
+\end{remark}
+
+\begin{proof} We verify completeness and soundness for Algorithm~\ref{alg:tensor}.
+
+\textbf{Completeness.} Suppose $b = \mathsf{flat}(a \otimes a)$. Then for
+all $s,t \in \mathbb F^n$:
+\begin{align*}
+    \langle b, \mathrm{flat}(s\otimes t) \rangle
+    &= \langle \mathrm{flat}(a\otimes a), \mathrm{flat}(s \otimes t) \rangle \\
+    &= \sum_{i,j} a_i a_j s_i t_j
+    = \Bigl(\sum_i a_i s_i\Bigr)\Bigl(\sum_j a_j t_j\Bigr) \\
+    &= \langle a,s\rangle \langle a, t\rangle
+\end{align*}
+The verifier accepts with probability $1$.
+
+ \medskip
+
+\textbf{Soundness.} Suppose $\tilde a\in\mathbb F^n$ and $\tilde b\in\mathbb F^{n^2}$ such that $\tilde b \ne \mathsf{flat}(\tilde a\otimes \tilde a)$.
+
+Write $p_{ij} := b_{ij} - a_i a_j$ so $p_{i^*j^*} \ne 0$ for some choice of $(i^*,j^*) \in [n] \times [n^2]$.
+
+Fix $t \in \mathbb F^n$. Let $p_i(t) := \sum_j p_{ij}t_j$. Then
+$
+    \langle b,\mathsf{flat}(s\otimes t)\rangle-\langle a,s\rangle\langle a,t\rangle=\sum_i p_i(t)\,s_i,
+$.
+
+It follows that the verifier accepts when $\sum_i p_i(t)\, s_i = 0$. \\
+
+By applying the law of total probability over $t$:
+\begin{align*}
+    \Pr_{s,t}\bigl[\textstyle\sum_i p_i(t) s_i = 0\bigr]
+    &= \Pr_t\bigl[\exists\, i:\ p_i(t) \ne 0\bigr] \cdot \Pr_s\bigl[\textstyle\sum_i p_i(t)s_i=0 \;\big|\; t\bigr] + \Pr_t\bigl[p_i(t) \equiv 0 \ \forall i\bigr] \cdot  \Pr_s\bigl[\textstyle\sum_i p_i(t)s_i=0 \;\big|\; t\bigr] \\
+    &= \Pr_t\bigl[\exists\, i:\ p_i(t) \ne 0\bigr] \cdot \Pr_s\bigl[\textstyle\sum_i p_i(t)s_i=0 \;\big|\; t\bigr] + \Pr_t\bigl[p_i(t) \equiv 0 \ \forall i\bigr] \cdot  1 \\
+    &\le \Pr_t\bigl[\exists\, i:\ p_i(t) \ne 0\bigr] \cdot \tfrac{1}{|\mathbb F|} + \Pr_t\bigl[p_i(t) \equiv 0 \ \forall i\bigr] \\
+    &= \Bigl(1-\Pr_t\bigl[p_i(t) \equiv 0 \ \forall i\bigr]\Bigr) \cdot \tfrac{1}{|\mathbb F|} + \Pr_t\bigl[p_i(t) \equiv 0 \ \forall i\bigr] \\
+    &\le \Bigl(1-\tfrac{1}{|\mathbb F|}\Bigr) \cdot \tfrac{1}{|\mathbb F|} + \tfrac{1}{|\mathbb F|} \\
+    &= \tfrac{2|\mathbb F|-1}{|\mathbb F|^2}
+\end{align*}
+
+Note that $p_{i^*j^*} \ne 0$ implies that $p_{i^*}(t) := \sum_{j} p_{i^*j}\, t_j$ is nonzero so the bound $\Pr_t[p_{i^*}(t)=0] \le 1/|\mathbb F|$ follows directly from Lemma~\ref{lem:pil}. Similarly, $\{ \exists\, i: p_i(t) \ne 0 \}$ implies that $\sum_i p_i(t)\, x_i$ as a linear function in $x_1,\ldots,x_n$ is nonzero so the bound $\Pr_s[\sum_i p_i(t)s_i = 0 \mid t] \le 1/|\mathbb F|$ also follows directly from Lemma~\ref{lem:pil}.
+\end{proof}
+
+\subsection{Linear PCP for $\QESAT$}
+
+We now combine the above to provide a linear PCP for $\QESAT$.
+
+\begin{theorem}
+\label{thm:qesat-lpcp}
+$
+    \mathrm{QESAT}(\mathbb F) \in
+    \LPCP\bigl[\varepsilon_c = 0,\ \varepsilon_s = \tfrac{2|\mathbb F|-1}{|\mathbb F|^2},\
+    \Sigma = \mathbb F,\ \ell = n^2+n,\ q = 4,\ r = m+2n\bigr]
+$
+\end{theorem}
+
+The checks above are combined as follows.
+
+$p_i(X)$ is a quadratic equation so write:
+\[
+    p_i(X) = \gamma_i + \langle \alpha_i, X\rangle + \langle \beta_i,\, X\otimes X\rangle \quad \text{for some }\gamma_i \in \mathbb F, \alpha_i \in \mathbb F^n, \beta_i \in \mathbb F^{n\times n}
+\]
+The constraint $p_i(a) = 0$ is not linear in $a$. Hence, the prover has to provide, alongside $a$, a vector $b$ claimed to equal $a \otimes a$ (flattened) in order for each $p_i(a)$ to be rewritten as a linear function in $(a,b)$, i.e. the quadratic term $\langle \beta_i, a\otimes a\rangle$ becomes the linear term $\langle \mathrm{flat}(\beta_i), b\rangle$.
+
+Furthermore:
+\[
+    p_i(a) = 0 \iff \bigl\langle \mathrm{vec}(p_i),\, (a,\ \mathrm{flat}(a\otimes a))\bigr\rangle = \mathrm{const}(p_i)
+    \qquad \forall a \in \mathbb F^n \tag{$\star$}
+\]
+We can therefore stack these to encode the entire system as follows:
+\[
+    M := \begin{bmatrix} \mathrm{vec}(p_1)^\top \\ \mathrm{vec}(p_2)^\top \\ \vdots \\ \mathrm{vec}(p_m)^\top \end{bmatrix} \in \mathbb{F}^{m \times (n+n^2)},
+    \qquad
+    c := \begin{bmatrix} \mathrm{const}(p_1) \\ \mathrm{const}(p_2) \\ \vdots \\ \mathrm{const}(p_m) \end{bmatrix} \in \mathbb{F}^m
+\]
+By applying $(\star)$, $a$ satisfies $(p_1,\ldots,p_m)$ if and only if $(M, c) \in L_{\mathsf{Lin}}$ with proof $\pi = (a, \mathsf{flat}(a\otimes a))$.
+
+Algorithm~\ref{alg:linear-eq} allows us to perform this linear check  on $\pi = (a,b)$. This alone, however, is not enough since it only verifies that the equations hold \emph{assuming} $b = \mathsf{flat}(a\otimes a)$. Algorithm~\ref{alg:tensor} closes exactly this gap by verifying whether $b$ really encodes $a \otimes a$ (flattened).
+
+Algorithm~\ref{alg:qesat} therefore runs both checks together to check $\QESAT$.
+
+
+\bigskip
+\begin{algorithm}[LPCP for $\QESAT$]
+\label{alg:qesat}
+Given oracle access $f_\pi$ to the claimed proof $\pi = (a,b) \in \mathbb F^{n+n^2}$:
+\begin{enumerate}
+    \item Sample $r \gets \mathbb F^m$ and $s,t \gets \mathbb F^n$
+    \item Query $f_\pi$ at $M^\top r$, to get $\langle \pi, M^\top r\rangle$
+    \item Query $f_\pi$ at $(0_n,\, \mathrm{flat}(s\otimes t))$, to get $\langle b, \mathrm{flat}(s\otimes t)\rangle$
+    \item Query $f_\pi$ at $(s, 0_{n^2})$ and at $(t, 0_{n^2})$, to get $\langle a,s\rangle$ and $\langle a,t\rangle$
+    \item Accept iff both:
+    \begin{enumerate}[label=(\arabic*)]
+    \item \textit{linear check:} \quad $\langle c, r\rangle = \langle \pi, M^\top r\rangle$
+    \item \textit{tensor check:} \quad $\langle b, \mathsf{flat}(s\otimes t)\rangle = \langle a,s\rangle \langle a,t\rangle$
+\end{enumerate}
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+\begin{remark}
+Note that the algorithm makes exactly $4$ queries to $f_\pi$ at $M^\top r$, $(0_n,\mathrm{flat}(s\otimes t))$, $(s,0_{n^2})$, $(t,0_{n^2})$ so the query complexity is $4$. Furthermore, it samples $r \in \mathbb F^m$ and $s,t \in \mathbb F^n$ uniformly so it takes $(m+2n)\log|\mathbb F|$ random bits.
+\end{remark}
+
+\begin{proof}[Proof of Theorem~\ref{thm:qesat-lpcp}]
+We verify completeness and soundness for Algorithm~\ref{alg:qesat}.
+
+\textbf{Completeness.} Suppose $a$ satisfies the system $p_1,\ldots,p_m$ and $\pi=(a,b)$ with $b:=\mathsf{flat}(a\otimes a)$. Then:
+\begin{itemize}
+    \item $b=\mathsf{flat}(a\otimes a)$ so the tensor check on $(a, b)$ is exactly the check of Proposition~\ref{prop:tensor}.
+    \item $p_i(a)=0$ for all $i$ so the linear check on $(M, c)$ is exactly the check of Proposition~\ref{prop:linear-eq}.
+\end{itemize}
+Both checks always pass, so the verifier accepts with probability $1$.
+
+
+\medskip
+\textbf{Soundness.} Suppose $(p_1,\ldots,p_m) \notin \mathrm{QESAT}(\mathbb F)$. Fix any proof $\tilde\pi=(\tilde a,\tilde b)$. \\ Then we have the following cases:
+\begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+              \item \textbf{$\tilde b \neq \mathsf{flat}(\tilde a \otimes \tilde a)$.}\;
+                    This gives the cheating case of Proposition~\ref{prop:tensor}, so the tensor check passes with probability at most $\frac{2|\mathbb F|-1}{|\mathbb F|^2}$.
+
+              \item \textbf{$\tilde b = \mathsf{flat}(\tilde a \otimes \tilde a)$.}\;
+                    Then it must be the case that $M \pi \neq c$. \\ This gives the cheating case of Proposition~\ref{prop:linear-eq}, so the linear check passes with probability at most $\frac{1}{|\mathbb F|} \leq \frac{2|\mathbb F|-1}{|\mathbb F|^2}$.
+          \end{enumerate}
+The verifier only accepts if both checks pass.
+Therefore:
+\[\Pr_r\bigl[V^{f_{\tilde\pi}}(x;r)=1\bigr] \le \tfrac{2|\mathbb F|-1}{|\mathbb F|^2} \]
+\end{proof}
+Note that Theorem~\ref{thm:np-lpcp} follows directly from Theorem~\ref{thm:qesat-lpcp} since $\QESAT$ is $\NP$-complete.
+
+\begin{remark}
+We obtain the following by adding linearity testing to Algorithm~\ref{alg:qesat}:
+   \[
+    \LPCP\bigl[\varepsilon_c,\varepsilon_s, \Sigma = \mathbb F, \ell,q,r\bigr]
+    \ \subseteq\
+    \PCP\bigl[\varepsilon_c,\ \varepsilon_s', \Sigma = \mathbb F,
+    \ell' = \exp(\ell),\ q' = O(q\log q),\ r' = r+O(\ell\log q)\bigr]
+\]
+
+The linearity test replaces each linear query to $f_\pi$ with a constant number of point queries to the hadamard encoding of $f_\pi$ which preserves query complexity but incurs an exponential blow-up in proof length since the hadamard encoding of a function on $\mathbb F^\ell$ has size $|\mathbb F|^\ell$. Furthermore, since the encoding may be corrupted at a constant fraction of points, each query is self-corrected by taking $O(\log q)$ random trials to survive a union bound over all $q$ points, which accounts for the $q' = O(q\log q)$ query complexity and the $r' = r + O(\ell \log q)$ randomness complexity. Combining this inclusion with Theorem~\ref{thm:np-lpcp} and repeating the verifier $O(1)$ times to drive the soundness error back below $\tfrac12$ yields the following:
+
+\begin{theorem}
+   $
+   \NP \subseteq \PCP\bigl[\varepsilon_c=0,\ \varepsilon_s=\tfrac{1}{2},\
+    \Sigma=\{0,1\},\ \ell=\exp(n),\ q=O(1),\ r=\poly(n)\bigr]
+    $
+\end{theorem}
+\end{remark}
+
+\subsection{Aside: Linear PCP for $\mathrm{R1CS}$}
+
+The previous construction gives a linear PCP for an arbitrary system of quadratic equations but at the cost of proof length $\ell = n^2+n$, i.e. quadratic in the number of variables due to the tensor term $\mathsf{flat}(a\otimes a)$ needed to verify a general bilinear form $\beta_p \in \mathbb{F}^{n \times n}$. We now consider a restriction of $\mathrm{QESAT}(\mathbb F)$ where each constraint is a product of two linear forms rather than an arbitrary quadratic form, i.e. has the form $(a\cdot z)(b\cdot z) = c\cdot z$ where $a,b,c$ are linear forms. By collecting the coefficient vectors of these linear forms across all constraints into matrices $A, B, C \in \mathbb{F}^{m \times n}$, we can represent the system using only linear projections of $z$, giving proof length $\ell = n+m$ rather than $\ell = n^2+n$.
+
+\begin{definition}
+\label{def:r1cs}
+Let $\mathbb{F}$ be a field. An instance of $\mathrm{R1CS}(\mathbb{F})$ is a
+triple of matrices $A, B, C \in \mathbb{F}^{m \times n}$ where the $i$-th rows are denoted
+$A_i, B_i, C_i \in \mathbb{F}^n$ for $i \in [m]$. We say an assignment
+$z \in \mathbb{F}^n$ \emph{satisfies} the instance $(A,B,C)$ if
+\[
+    \langle A_i, z\rangle \cdot \langle B_i, z\rangle = \langle C_i, z\rangle \qquad \text{for every } i \in [m]
+\]
+Using this, we define the following language:
+\[
+    \mathrm{R1CS}(\mathbb{F}) := \bigl\{(A,B,C) \mid \exists\, z \in \mathbb{F}^n
+    \text{ such that } z \text{ satisfies } (A,B,C)\bigr\}
+\]
+\end{definition}
+
+\begin{remark}
+\label{rem:r1cs-qesat}
+$\mathrm{R1CS}(\mathbb F)$ is a restriction of $\mathrm{QESAT}(\mathbb F)$. Each constraint $p_i(z) := \langle A_i,z\rangle\langle B_i,z\rangle - \langle C_i,z\rangle$ is a polynomial of degree at most $2$ in $z$, so every $\mathrm{R1CS}(\mathbb F)$ instance $(A,B,C)$ is also a $\mathrm{QESAT}(\mathbb F)$ instance $(p_1,\ldots,p_m)$. The restriction is exactly to quadratic forms $\beta_{p_i}$ which arise as a rank-one outer product $A_i B_i^\top$ rather than an arbitrary matrix in $\mathbb F^{n\times n}$. Writing $\beta_{p_i} := A_iB_i^\top$ for row
+vectors $A_i,B_i \in \mathbb F^n$, the quadratic form factors as a product
+of two linear forms:
+\[
+    z^\top \beta_{p_i} z = z^\top A_iB_i^\top z = (A_i^\top z)(B_i^\top z) = \langle A_i,z\rangle \cdot \langle B_i,z\rangle
+\]
+Consequently, evaluating $\langle \beta_i, z\otimes z\rangle$ no longer requires oracle access to the tensor $z\otimes z$. It instead suffices to query $\langle A_i,z\rangle$ and $\langle B_i,z\rangle$ individually, where each is a single linear projection of $z$. \\ Despite this restriction, $\mathrm{R1CS}(\mathbb F)$ remains $\NP$-complete.
+\end{remark}
+
+\begin{remark}
+    This improvement from quadratic to linear proof length was foundational in developing the first deployments of succinct arguments, e.g. Groth16, Pinocchio, GGPR.  Since then, $\mathrm{R1CS}$ has become a standard representation for $\NP$ statements in this setting.
+\end{remark}
+
+\smallskip
+
+\begin{theorem}
+\label{thm:r1cs-lpcp}
+$
+    \mathrm{R1CS}(\mathbb F) \in
+    LPCP\bigl[\varepsilon_c=0,\ \varepsilon_s = \tfrac{2m}{|\mathbb F|},\
+    \Sigma=\mathbb F,\ \ell = n+m-1,\ q=4,\ r=1\bigr]
+$
+\end{theorem}
+
+\paragraph{Arithmetization.} Fix a set $H = \{ h_1, \ldots, h_m\} \subseteq \mathbb F$ of $m$ distinct field  elements.
+
+We want to replace the $m$ constraints $\langle A_i,z\rangle\langle B_i,z\rangle = \langle C_i,z\rangle$ for $i \in [m]$ by a single polynomial identity over $H$. We can do this by encoding the $i$-th constraint as the value of some polynomial at the point $h_i \in H$. The most straightforward approach here would be to obtain such a polynomial by interpolating the $m$ values $\langle A_i,z\rangle\langle B_i,z\rangle - \langle C_i,z\rangle$ over $H$; however, this polynomial would then depend on the value of $z$, so a different polynomial would be required for every choice of $z$. Instead, we build a vector-valued polynomial that does not depend on $z$, and only introduce $z$ afterwards by taking an inner product. Let $\hat A(x) = (\hat a_1(x),\ldots,\hat a_n(x))$ be an $n$-tuple of univariate polynomials whose value at $h_i$ is the $i$-th row $A_i$, i.e. satisfying $\hat A(h_i) = A_i$ for every $i \in [m]$. It then follows that $\langle \hat A(h_i), z\rangle = \langle A_i, z\rangle$.
+
+\smallskip
+
+To construct $\hat A(x)$, it suffices to define independently each coordinate polynomial $\hat a_j(x)$. Fix a coordinate $j \in [n]$. The requirement $\hat A(h_i) = A_i$ means that $\hat a_j(h_i) = A_{ij}$ for every $i \in [m]$. Since $i$ ranges over $[m]$, the values $A_{ij}$ are exactly the entries of \emph{column} $j$ of $A$, so $\hat a_j(x)$ should simply be the unique polynomial of degree less than $m$ that interpolates column $j$ of $A$ over $H$, i.e. the \emph{low-degree extension} of column $j$ of $A$ over $H$. Then:
+\[
+    \langle \hat A(h_i),z\rangle = \sum_{j\in[n]} \hat a_j(h_i)\, z_j = \sum_{j\in[n]} A_{ij}z_j = \langle A_i,z\rangle \qquad \text{for every } i \in [m]
+\]
+Consequently, the single polynomial $\langle \hat A(x), z\rangle = \sum_{j\in[n]} \hat a_j(x)\,z_j$ takes the value $\langle A_i,z\rangle$ at each $h_i \in H$, so it encodes all $m$ inner products at once. We define $\hat b_j$ and $\hat c_j$ analogously from $B$ and $C$, which gives $\hat B(x) := (\hat b_1(x),\ldots,\hat b_n(x))$ and $\hat C(x) := (\hat c_1(x),\ldots,\hat c_n(x))$.
+
+\medskip
+
+\textbf{Notation.} Define:
+\[
+    P_z(x) := \langle \hat A(x),z\rangle\,\langle \hat B(x),z\rangle - \langle \hat C(x),z\rangle \qquad \text{for } z \in \mathbb F^n
+\]
+
+\textbf{Notation.} Define:
+\[
+Z_H(x) := \prod_{h\in H}(x-h)
+\] \textit{i.e. the unique monic degree-$m$ polynomial vanishing on all of $H$}.
+
+\begin{lemma}
+\label{lem:qap} Let $(A,B,C)$ be an $\mathrm{R1CS}$ instance. Let $z \in \mathbb F^n$. Then:
+\[
+z \text{ satisfies } (A,B,C)
+\quad\Longleftrightarrow\quad
+Z_H \text{ divides } P_z, \; \textit{i.e. } \; Z_H \mid P_z
+\]
+\end{lemma}
+
+\begin{proof}
+Since $\langle \hat A(h_i),z\rangle = \langle A_i,z\rangle$ and likewise for $\hat B$ and $\hat C$, evaluating $P_z$ at $h_i$ gives:
+\[
+    P_z(h_i) = \langle A_i,z\rangle\langle B_i,z\rangle - \langle C_i,z\rangle \qquad \text{for each } i \in [m]
+\]
+Hence $P_z(h_i) = 0$ exactly when the $i$-th constraint is satisfied, so $z$ satisfies $(A,B,C)$ if and only if $P_z$ vanishes on all of $H$. Further, $P_z$ vanishes on all of $H$ if and only if $Z_H \mid P_z$. Thus, $z$ satisfies $(A,B,C)$ if and only if $Z_H \mid P_z$.
+\end{proof}
+
+\begin{remark}
+\label{rem:qap-degree}
+Moreover, each $\hat a_j, \hat b_j, \hat c_j$ has degree at most $m-1$, so $\langle \hat A(x),z\rangle$, $\langle \hat B(x),z\rangle$, and $\langle \hat C(x),z\rangle$ each have degree at most $m-1$. Hence $\deg P_z \le 2(m-1) = 2m-2$. The quotient $Q := P_z/Z_H$ therefore satisfies $\deg Q \le (2m-2) - m = m-2$.
+\end{remark}
+
+We proceed to provide a linear PCP for $\mathrm{R1CS}$ using this reduction.
+
+\bigskip
+\begin{algorithm}[LPCP for $\mathrm{R1CS}$]
+\label{alg:r1cs}
+Given oracle access $f_\pi$ to the claimed proof $\pi = (z,Q) \in \mathbb F^{n+(m-1)}$:
+\begin{enumerate}
+    \item Sample $r \gets \mathbb F$
+    \item Query $f_\pi$ at $(\hat A(r),\, 0_{m-1})$ to get $\langle \hat A(r), z\rangle$
+    \item Query $f_\pi$ at $(\hat B(r),\, 0_{m-1})$ to get $\langle \hat B(r), z\rangle$
+    \item Query $f_\pi$ at $(\hat C(r),\, 0_{m-1})$ to get $\langle \hat C(r), z\rangle$
+    \item Query $f_\pi$ at $(0_n,\, 1, r, r^2, \ldots, r^{m-2})$ to get $Q(r)$
+    \item Accept iff $\langle \hat A(r),z\rangle\cdot\langle \hat B(r),z\rangle - \langle \hat C(r),z\rangle = Q(r)\,Z_H(r)$
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+We present the general \emph{polynomial identity lemma} to apply in the analysis of the protocol:
+\begin{lemma}
+\label{lem:poly-identity}
+Let $f \in \mathbb{F}[X]$ be a nonzero polynomial of degree $d$, and let $S \subseteq \mathbb{F}$. Then:
+\[
+    \Pr_{\alpha \gets S}\bigl[f(\alpha) = 0\bigr] \le \frac{d}{|S|}
+\]
+\end{lemma}
+
+\begin{proof}
+    See \emph{Interactive Proofs}.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:r1cs-lpcp}]
+We verify completeness and soundness for Algorithm~\ref{alg:r1cs}.
+
+\medskip
+\textbf{Completeness.} Suppose $z$ satisfies $(A,B,C)$. Then $Z_H \mid P_z$, i.e. $P_z = Q\cdot Z_H$ for some $Q \in \mathbb F[x]$ with $\deg Q \le m-2$. Let $\pi := (z,Q)$. Then for every $r \in \mathbb{F}$:
+\[
+    \langle \hat A(r),z\rangle\langle \hat B(r),z\rangle - \langle \hat C(r),z\rangle = P_z(r) = Q(r)Z_H(r)
+\]
+
+Thus, the verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $(A,B,C) \notin \mathrm{R1CS}(\mathbb F)$. Fix any proof $\tilde\pi = (\tilde z,\tilde Q)$, where $\tilde Q$ is any polynomial of degree at most $m-2$. By taking the contrapositive of Lemma~\ref{lem:qap}, we have that $Z_H \nmid P_{\tilde z}$. Define:
+\[
+    R(x) := P_{\tilde z}(x) - \tilde Q(x)\, Z_H(x)
+\]
+Note that $R(x)$ is a nonzero polynomial with $\deg R \le 2m-2$ since $\deg P_{\tilde z}\le 2m-2$ and $\deg(\tilde Q\cdot Z_H)\le (m-2)+m=2m-2$. By applying Lemma~\ref{lem:poly-identity}:
+\[
+    \Pr_r\bigl[V^{f_{\tilde\pi}}(x;r) = 1\bigr] = \Pr_r\bigl[R(r)=0\bigr] \le \tfrac{2m-2}{|\mathbb F|} \le \tfrac{2m}{|\mathbb F|}
+\]
+\end{proof}
+
+\section{Low-Degree PCPs}
+
+The probabilistically checkable proof system from the previous section certifies membership in $\NP$ with constant query complexity $q=O(1)$ but exponential proof length $\ell = \exp(n)$. This exponential proof length is prohibitive. We now present a probabilistically checkable proof system that achieves proof length $\ell = \poly(n)$ while incurring a cost in query complexity of $q=\poly(\log n)$.
+
+\smallskip
+
+\begin{theorem}
+\label{thm:poly-pcp}
+$
+    \NP \subseteq \PCP\bigl[\varepsilon_c=0,\ \varepsilon_s=\tfrac12,\
+    \Sigma=\{0,1\},\ \ell=\poly(n),\ q=\poly(\log n),\ r=O(\log n)\bigr]
+$
+\end{theorem}
+
+We proceed to show this by presenting a PCP for $\QESAT$ as in the previous section.
+
+\begin{theorem}
+\label{thm:qesat-poly-pcp}
+\[
+    \QESAT(\mathbb F) \in \PCP\bigl[\varepsilon_c=0,\ \varepsilon_s=\tfrac12,\
+    \Sigma=\mathbb F,\ \ell = |\mathbb F|^{O(\tfrac{\log n}{\log\log n})},\
+    q=\poly(\log n),\ r=O(\log n)\bigr]
+\]
+\end{theorem}
+
+\begin{remark}
+\label{rem:section2-parallel}
+Note that the linear PCP constructions of the previous section rely on the following ideas:
+\begin{enumerate}[label=(\arabic*)]
+    \item Randomness allows us replace multiple constraints with a single constraint, e.g. rather than checking each of the $m$ constraints $Mb=c$, Algorithm~\ref{alg:linear-eq} samples $r\in\mathbb F^m$ and checks the single random linear combination
+    $
+        \langle c,r\rangle=\langle b,M^\top r\rangle.
+    $
+    This detects any violation
+    with probability at least $1-1/|\mathbb F|$ as seen in Proposition~\ref{prop:linear-eq}.
+
+    \item The right representation of the witness makes checking a
+    constraint inexpensive, e.g. a query to the linear oracle has the same cost regardless of the complexity of the oracle so a query to an arbitrarily large linear combination of witness has the same cost as a query to a single witness.
+\end{enumerate}
+
+We carry out the analogue of this approach to design the construction from this section.
+\end{remark}
+
+\subsection{From $m$ Equations to 1 Equation}
+
+\begin{lemma}
+\label{lem:combine}
+There is a probabilistic algorithm $T$ such that for every field $\mathbb
+F$ with $|\mathbb F| = \poly(\log m)$:
+\begin{enumerate}[label=(\arabic*)]
+    \item $T(p_1,\ldots,p_m)$ uses $O(\log m)$ random bits and outputs a quadratic equation $p(X_1,\ldots,X_n)$
+    \item If $p_1,\ldots,p_m$ are satisfiable, then there exists $a$ such that $\Pr_r\bigl[T(p_1,\ldots,p_m;r)(a) = 0\bigr] = 1$
+    \item If $p_1,\ldots,p_m$ are unsatisfiable, then for every $a \in \mathbb F^n$, $\Pr_r\bigl[T(p_1,\ldots,p_m;r)(a)=0\bigr] \le \tfrac12$
+\end{enumerate}
+\end{lemma}
+
+It is worth seeing why some naive approaches fail before giving the
+construction.
+
+\medskip
+
+\textbf{Notation.} Although $p$ and $p_j$ denote polynomials in $X_1,\ldots,X_n$, when analyzing the soundness of the probabilistic algorithm $T$, we fix a candidate (cheating) assignment $a \in \mathbb F^n$ and treat each $p_j(a)\in\mathbb F$ as a fixed constant. This allows us to view $p(a)$ as a polynomial in $r$ alone.
+
+\medskip
+\noindent\textbf{Idea 1.} \emph{$T$ samples $j \gets [m]$ and outputs $p_j$.}
+
+This uses very little randomness, i.e. $\log m$ bits, but the soundness error is very large, i.e. $1 - \tfrac1m$.
+
+\medskip
+\noindent\textbf{Idea 2.} \emph{$T$ samples $r_1,\ldots,r_m \gets \mathbb F$ and outputs $p := \sum_{j\in[m]} r_j\, p_j$.}
+
+This is essentially the approach from the previous section.
+
+This approach has small soundness error, i.e. $\tfrac{1}{|\mathbb F|}$ (applying Lemma~\ref{lem:pil}), but it costs $m$ field elements of randomness. This is far greater than the cited $r=O(\log n)$ as required by Theorem~\ref{thm:poly-pcp}.
+
+\medskip
+\noindent\textbf{Idea 3.} \emph{$T$ samples $r \gets \mathbb F$ and
+outputs $p := \sum_{j\in[m]} r^{\,j}\, p_j$.}
+
+This approach uses little randomness, i.e. $1$ field element of randomness, but now requires the field to be too large, i.e. the soundness error is $\tfrac{m}{| \mathbb F |}$ so this requires $|\mathbb F| \ge \Omega(m)$.
+
+\medskip
+The solution is to interpolate between Idea~2, where $m$ variables  appear each with degree at most $1$, and Idea~3, where a single variable appears with degree at most $m$, by distributing the $m$ equations across $s$ variables each raised to a bounded power, as follows:
+
+\newpage
+
+Fix $H \subseteq \mathbb F$ with $|H| = O(\log m)$. \\
+Set $s := \log m/\log|H|$ so $[m] \cong H^s$.
+Fix some bijection $\tau: H^s\to [m]$.
+
+$T$ samples $r_1,\ldots,r_{s} \gets \mathbb F$
+and outputs:
+\[
+    p \ :=\!\! \sum_{0 \le j_1,\ldots,j_{s} < |H|} \!\! r_1^{j_1}\cdots r_{s}^{j_{s}}\; p_{\tau(j_1\cdots j_{s})}
+\]
+
+We present the \emph{schwartz-zippel lemma} to use in the proof of the lemma:
+\begin{lemma}
+\label{lem:sz}
+    Let $p : \mathbb{F}_q^m \to \mathbb{F}_q$ be a nonzero polynomial of total
+    degree at most $e$. Then:
+    \[\Pr_{\mathbf{x} \in \mathbb{F}_q^m}[p(\mathbf{x}) = 0] \leq \frac{e}{q} \]
+\end{lemma}
+
+\begin{proof}
+    See \emph{Low-Degree Testing}.
+\end{proof}
+
+\begin{proof}[Proof of Lemma~\ref{lem:combine}] We proceed to verify (1) - (3).
+\begin{enumerate}[label=(\arabic*)]
+    \item $T$ draws $s$ elements of $\mathbb F$ using $s\log|\mathbb F| = \Theta\bigl(\tfrac{\log m}{\log\log m}\bigr)\cdot \Theta(\log\log m) = O(\log m)$ random bits.
+    Moreover, $p$ is a quadratic equation since it is a linear combination of quadratic equations.
+
+    \item Suppose $p_1, \dots, p_m$ are satisfiable, i.e. $p_1(a) = \cdots = p_m(a) = 0$. Then $a$ satisfies each $p_{\tau(j_1\cdots j_{s})}$. Hence $p(a) = 0$ for any choice of $r_1,\dots,r_{s}$ so $\Pr_r\bigl[T(p_1,\ldots,p_m;r)(a) = 0\bigr] = 1$.
+
+    \item Fix any $a \in \mathbb F^n$. Suppose $p_1,\ldots,p_m$
+    are unsatisfiable. \\ This means $a$ fails some constraint
+    $p_{i^*}(a) \ne 0$, where $i^* := \tau(j_1^*,\ldots,j_{s}^*)$. \\ Define:
+    \[
+        Q_a(x_1,\ldots,x_{s}) := \!\!\sum_{0\le j_1,\ldots,j_{s}<|H|}\!\! p_{\tau(j_1\cdots j_{s})}(a)\, x_1^{j_1}\cdots x_{s}^{j_{s}} \in \mathbb F[x_1,\ldots,x_{s}]
+    \]
+    Note that $p(a) = Q_a(r)$ by construction. Further, since the distinct monomials $x_1^{j_1}, \cdots,  x_{s}^{j_{s}}$ are linearly independent and the coefficient $p_{i^*}(a)$ of $x_1^{j_1^*}\cdots x_{s}^{j_{s}^*}$ is not zero, $Q_a$ is a nonzero
+    polynomial of degree at most $|H|-1$ in each variable and total degree at most $s \cdot  (|H|-1) < s \cdot |H|$. By applying Lemma~\ref{lem:sz}:
+    \[
+        \Pr_r\bigl[p(a) = 0\bigr] = \Pr_r\bigl[Q_a(r) = 0\bigr] \le \tfrac{s |H|}{|\mathbb F|}
+    \]
+    Using $|H| = O(\log m)$ and $s = \log m/\log|H| =
+    \Theta(\log m/\log\log m)$, we get $s|H| = O\bigl((\log m)^2\bigr)$ so $|\mathbb F| = \Omega\bigl((\log m)^2\bigr)$ suffices to make this quantity at most $\tfrac12$. Therefore:
+
+    \[\Pr_r\bigl[T(p_1,\ldots,p_m;r)(a)=0\bigr] \le \tfrac12\]
+\end{enumerate}
+\end{proof}
+
+\subsection{A Low-Degree PCP for 1 Equation}
+
+We can now write:
+\[
+    p(X) \;=\; \sum_{i,j\in[n]} c_{ij}\, X_iX_j
+\]
+\emph{i.e. since linear terms and constants can be folded into this form by introducing dummy coordinates.}
+
+From this, verifying that $p(a)=0$ amounts to evaluating a sum of $n^2$ terms. \\
+
+\paragraph{Arithmetization.} Fix a subset $H \subseteq \mathbb F$ with
+$|H| = O(\log n)$. Set $s := \log n / \log|H|$ so $[n] \cong H^{s}$.
+
+\smallskip
+
+Now, using any bijection $[n]\to H^{s}$, we can view the witness $a:[n]\to\mathbb F$ and the coefficient function $C :[n] \times [n] \to \mathbb F$ as functions on $H^{s}$ and $H^{s}\times H^{s}$. Let $\hat a : \mathbb F^{s}\to\mathbb F$ and $\hat C:\mathbb F^{s} \times \mathbb F^{s} \to \mathbb F$ be their low-degree extensions. Then:
+\[
+    p(a) \;=\; \sum_{i,j\in[n]} C(i,j)\,a(i)\,a(j)
+    \;=\; \sum_{\alpha,\beta \in H^{s}} \hat C(\alpha,\beta)\,\hat a(\alpha)\,\hat a(\beta) \qquad \text{for every $a \in \mathbb F^n$}
+\]
+
+Define:
+\[q(Y,Z) := \hat C(Y,Z)\,\hat a(Y)\,\hat a(Z) \qquad \text{for } Y,Z \in \mathbb
+F^{s}\]
+
+Note that both $\hat C$ and $\hat a$ have individual degree at most $|H|-1$ in each variable, so  $q$ has individual degree at most $2(|H|-1) \le 2|H|$ in each variable.
+
+We have therefore reduced checking $p(a)=0$ to checking:
+\[
+    \sum_{\alpha,\beta \in H^{s}} q(\alpha,\beta) \;\overset{?}{=}\; 0
+\]
+This is exactly an instance of the sumcheck protocol.
+
+\begin{remark}
+The sumcheck protocol as previously presented is interactive. To adapt the protocol to the non-adapative setting of the probabilistically checkable proof model, we replace the interaction by the full strategy table: for every $k\in[2s]$ and every prefix $(r_1,\ldots,r_{k-1})\in\mathbb F^{k-1}$, the proof stores the round polynomial $p_k(X)$ of degree $\le 2 \cdot |H|$ that the prover would have sent on those challenges. The verifier then samples $r$ in advance and reads only the entries along the path determined by $r$.
+\end{remark}
+
+\medskip
+\begin{algorithm}[Low-Degree PCP for $1$ Equation]
+\label{alg:qesat-lde}
+Given oracle access $f_{\hat a}$ to the claimed low-degree extension $\hat a:\mathbb F^{s}\to\mathbb F$ of a witness $a \in \mathbb F^n$, and oracle access $f_{\pi_{sc}}$ to the claimed sumcheck strategy table $\pi_{sc}$, which contains the round polynomial $p_k(X)$ for every $k\in[2s]$ and every prefix $(r_1,\ldots,r_{k-1})\in\mathbb F^{k-1}$:
+\begin{enumerate}
+    \item Sample $r_1,\ldots,r_{2s} \gets \mathbb F$
+    \item Check that $\sum_{\alpha, \beta \in H^s} q(\alpha, \beta) = 0$ using sumcheck:
+    \begin{enumerate}[label=(\arabic*)]
+       \item \textit{$k = 1$.} Read $p_1$ and check: $\displaystyle\sum_{h \in H} p_1(h) \overset{?}{=} 0$
+       \item \textit{$k \ge 2$.} Read $p_k$ (on prefix $r_1,\ldots,r_{k-1}$) and check:
+$\displaystyle\sum_{h\in H} p_k(h) \overset{?}{=} p_{k-1}(r_{k-1})$
+        \item Accept iff all checks pass for $k \in [2s]$
+    \end{enumerate}
+    \item Evaluate $\hat C(Y,Z)$ at $(r_1,\ldots,r_{2s})$
+    \item Query $f_{\hat a}$ at $(r_1,\ldots,r_{s})$ and at $(r_{s+1},\ldots,r_{2s})$ to get $\hat a(r_1,\ldots,r_{s})$ and $\hat a(r_{s+1},\ldots,r_{2s})$
+    \item Accept iff
+    $
+        \hat C(r_1,\ldots,r_{2s}) \cdot \hat a(r_1,\ldots,r_{s}) \cdot \hat a(r_{s+1},\ldots,r_{2s}) \overset{?}{=} p_{2s}(w_{2s})
+    $
+\end{enumerate}
+\end{algorithm}
+
+\begin{remark} Algorithm~\ref{alg:qesat-lde} yields the following complexity analysis:
+
+\smallskip
+\textbf{Proof length.} The proof consists of the evaluation table of $\hat a$ together with the strategy table $\pi_{sc}$, so $|\hat a| = |\mathbb F|^{s}$ and $|\pi_{sc}| = O(|\mathbb F|^{2s}\,|H|)$, giving total proof length $\ell = |\mathbb F|^{O(s_v)}$. Taking
+$|\mathbb F| = \poly\log(n)$ (as required for the randomness bound below) yields $\ell = \poly(n)$.
+
+\smallskip
+\textbf{Query complexity.} The verifier makes $O(s\cdot|H|) =
+O(\log^2 n)$ queries into $\pi_{sc}$ to run the (unrolled) sumcheck
+consistency checks, with an additional $2$ queries into $\hat a$ to retrieve $\hat a(r_1,\ldots,r_{s})$ and $\hat a(r_{s_v+1},\ldots,r_{2s})$, giving a total query complexity of $q = O(\log^2 n)$.
+
+\smallskip
+\textbf{Randomness complexity.} The verifier samples
+$r_1,\ldots,r_{2s} \gets \mathbb F$, using $2s\log|\mathbb F|$ random
+bits. Since $s = \Theta(\log n/\log\log n)$ and $|\mathbb F| =
+\poly\log(n)$ so $\log|\mathbb F| = O(\log\log n)$, this gives randomness
+complexity $r = O(\log n)$.
+\end{remark}
+
+\begin{proof}
+We verify completeness and soundness for Algorithm~\ref{alg:qesat-lde}.
+
+\medskip
+\textbf{Completeness.} Suppose $p(a) = 0$. Let $\hat a$ be the low-degree extension of $a$. Let $\pi_{sc}$ be the strategy table of the honest sumcheck prover for the claim:
+$
+    \displaystyle \sum_{\alpha,\beta \in H^s} q(\alpha,\beta) = p(a) = 0
+$.
+
+Note that $q$ has individual degree at most $2|H|$ in each of the $2s$ variables, so this is a true sumcheck claim and every consistency check passes. Moreover, $\hat C(r_1,\ldots,r_{2s})\cdot\hat a(r_1,\ldots,r_s)\cdot\hat a(r_{s+1},\ldots,r_{2s}) = q(r_1,\ldots,r_{2s}) = p_{2s}(r_{2s})$ so the final check passes as well.
+
+The verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $p_1,\ldots,p_m$ are unsatisfiable. Fix any proof $\tilde{\hat a}, \tilde\pi_{sc}$ where $\tilde{\hat a}$ is the low-degree extension of some $\tilde a \in \mathbb F^n$. Then $p(\tilde a) \neq 0$ so:
+\[
+    \sum_{\alpha,\beta \in H^s} \hat C(\alpha,\beta)\,\tilde{\hat a}(\alpha)\,\tilde{\hat a}(\beta) = p(\tilde a) \neq 0
+\]
+This is a false sumcheck claim on $2s$ variables with individual degree at most $2|H|$ so:
+\[
+    \Pr_r\bigl[V^{f_{\tilde{\hat a}},\, f_{\tilde\pi_{sc}}}(x;r) = 1\bigr] \le \tfrac{2s \cdot 2|H|}{|\mathbb F|} = \tfrac{4s|H|}{|\mathbb F|}
+\]
+Since $|H| = O(\log n)$ and $s = \Theta(\log n / \log\log n)$, the bound is in $O\bigl((\log n)^2/|\mathbb F|\bigr)$, which is at most $\tfrac12$ for $|\mathbb F| = \poly\log(n)$ sufficiently large.
+\end{proof}
+
+\subsection{A Low-Degree PCP for $\QESAT$}
+
+We combine the above sections to get a low-degree PCP for $\QESAT$.
+
+\bigskip
+\begin{algorithm}[Low-Degree PCP for $\QESAT$]
+\label{alg:qesat-poly-pcp}
+Given oracle access to $f_{\hat a}$ and to tables $\{\pi_{sc}[\rho]\}_{\rho \in \mathbb F^s}$:
+\begin{enumerate}
+    \item Sample $\rho \gets \mathbb F^s$ and compute $p_\rho := \sum_{0 \le j_1,\ldots,j_s < |H|} \rho_1^{j_1}\cdots\rho_s^{j_s}\, p_{\tau(j_1\cdots j_s)}$ as in Lemma~\ref{lem:combine}.
+    \item Accept iff Algorithm~\ref{alg:qesat-lde} accepts on $p_\rho$ with oracles $f_{\hat a}$ and $\pi_{sc}[\rho]$.
+\end{enumerate}
+\end{algorithm}
+
+\medskip
+\begin{remark}
+The prover provides $\hat a$ together with $\pi_{sc}[\rho]$ for every $\rho \in \mathbb F^s$. This multiplies the proof length by $|\mathbb F|^s$ so $\ell = |\mathbb F|^{O(s)} = \poly(n)$. The query complexity is unchanged, i.e.\ $q = O(\log^2 n)$. The randomness complexity is $s\log|\mathbb F| + 2s\log|\mathbb F| = O(\log n)$. The verifier computes $\hat C_\rho$ by reading all $m$ equations, so it runs in time $\poly(m,n)$.
+\end{remark}
+
+\begin{proof}[Proof of Theorem~\ref{thm:qesat-poly-pcp}]
+We verify completeness and soundness for Algorithm~\ref{alg:qesat-poly-pcp}.
+
+\medskip
+\textbf{Completeness.} Suppose $a$ satisfies $p_1,\ldots,p_m$. Then $p_\rho(a) = 0$ for every $\rho \in \mathbb F^s$. The honest proof $(\hat a, \{\pi_{sc}[\rho]\}_\rho)$ is therefore the honest proof of Algorithm~\ref{alg:qesat-lde} for $p_\rho$, so the verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $p_1,\ldots,p_m$ are unsatisfiable. Fix any proof $\bigl(\tilde{\hat a}, \{\tilde\pi_{sc}[\rho]\}_\rho\bigr)$, where $\tilde{\hat a}$ is the low-degree extension of some $\tilde a \in \mathbb F^n$. The proof is fixed before $\rho$ is sampled, so $\tilde a$ does not depend on $\rho$. By Lemma~\ref{lem:combine}:
+\[
+    \Pr_\rho\bigl[p_\rho(\tilde a) = 0\bigr] \le \tfrac14
+\]
+Conditioning on $p_\rho(\tilde a) \neq 0$, the verifier runs Algorithm~\ref{alg:qesat-lde} on a false claim with the fixed oracle $\bigl(\tilde{\hat a}, \tilde\pi_{sc}[\rho]\bigr)$, so it accepts with probability at most $\tfrac{4s|H|}{|\mathbb F|} \le \tfrac14$. Therefore:
+\[
+    \Pr\bigl[V^{\tilde\pi}(x;\rho,r) = 1\bigr] \le \Pr_\rho\bigl[p_\rho(\tilde a) = 0\bigr] + \Pr\bigl[V \text{ accepts} \mid p_\rho(\tilde a) \neq 0\bigr] \le \tfrac14 + \tfrac14 = \tfrac12
+\]
+\end{proof}
+
+\begin{remark}
+\label{rem:qesat-lde-lowdeg-test}
+The above analysis assumes that $f_{\hat a}$ is close to the low-degree extension $\hat a$ of some witness $a \in \mathbb F^n$. Bridging this gap, i.e.\ removing the assumption that $f_{\hat a}$ is low-degree, requires the addition of a low-degree test which verifies that the queried oracle is indeed close to some polynomial of individual degree $<|H|$ in each variable, in exactly the same way that linearity testing was needed to bridge the analogous gap in the previous section. Combining Algorithm~\ref{alg:qesat-poly-pcp} with such a low-degree test, together with self-correction to recover trustworthy evaluations of $\hat a$ at the queried points, yields Theorem~\ref{thm:poly-pcp}.
+\end{remark}
+
+\section{PCP for NEXP}
+
+The previous sections established PCP characterizations of $\NP$. We now consider the broader setting of $\NEXP$, \emph{i.e. witnesses and their verification may require time $\exp(n)$}. Our goal is to construct a PCP verifier that runs in $\poly(n)$ time, i.e. exponentially faster than the size of the underlying computation, while using only $\poly(n)$ queries and randomness. This demonstrates a central theme of PCP theory: \emph{verification faster than computation}.
+
+\begin{theorem}
+\label{thm:nexp-pcp}
+$
+    \NEXP \subseteq \PCP\bigl[\varepsilon_c=0,\ \varepsilon_s=\tfrac12,\
+    \Sigma=\{0,1\},\ \ell=\exp(n),\ q=\poly(n),\ r=\poly(n)\bigr]
+$
+\end{theorem}
+
+\subsection{Requirements for Sublinear Verification}
+
+We require the following in order to achieve a verifier that runs in time $\poly(n)$ while certifying a computation of size $\exp(n)$:
+\begin{enumerate}
+    \item[(1)] A problem whose \emph{description} is much shorter than the \emph{computation} being described, \\ i.e.\ $|\text{description}| \ll
+    |\text{computation}|$.
+    \item[(2)] A verifier that operates directly on this short
+    \emph{description} rather than ``unrolling'' this description into the full computation.
+\end{enumerate}
+
+\subsubsection*{(1) Finding the right succinct problem}
+
+A short description that stands for an exponentially larger computation is already familiar from \emph{Interactive Proofs}. Recall $\#\mathsf{SAT}$ and $\mathsf{TQBF}$. We are given a boolean formula $\phi : \{0,1\}^n \to \{0,1\}$ and must verify one of the following:
+\[
+\bigl|\{a \in \{0,1\}^n \mid \phi(a) = 1\}\bigr| \overset{?}{=} c
+\qquad \qquad
+\forall x_1\, \exists x_2\, \forall x_3 \cdots\ \phi(x_1,\ldots,x_n)
+    \overset{?}{=} 1
+\]
+
+Note that, while the input is simply the formula $\phi$ of size $|\phi|$, the statement being verified involves all $2^n$ assignments so verifying either statement directly therefore means evaluating $\phi$ on exponentially many inputs, i.e. $2^n \cdot |\phi|$. The problems considered in the previous sections do not have such a succinct characterization, so we turn to consider the problem of $\OSAT$.
+
+\medskip
+
+\begin{definition}
+Let $m,n \in \N$. Let $\phi : \{0,1\}^{m+3n+3} \to \{0,1\}$ be a boolean formula. We view the function $A : \{0,1\}^n \to \{0,1\}$ as an assignment to each variable $v \in \{0,1\}^n$. Then, for $w \in \{0,1\}^m$ and $v_1,v_2,v_3 \in \{0,1\}^n$, the tuple $(w,v_1,v_2,v_3)$ gives a constraint on the variables $v_1,v_2,v_3 \in \{0,1\}^n$.
+
+We denote the output of $\phi$ on this constraint under $A$ as follows:
+\[
+    \phi_A(w,v_1,v_2,v_3) := \phi\bigl(w,v_1,v_2,v_3,A(v_1),A(v_2),A(v_3)\bigr)
+\]
+We say $A$ satisfies $\phi$ if $\phi_A(w,v_1,v_2,v_3) = 0$ for all $w \in \{0,1\}^m$ and $v_1,v_2,v_3 \in \{0,1\}^n$.
+
+Using this, we define the following language:
+\[
+    \OSAT := \{(m,n,\phi) \mid \exists\, A : \{0,1\}^n \to \{0,1\} \text{ such that } A \text{ satisfies } \phi\}
+\]
+\end{definition}
+
+\smallskip
+
+\begin{remark}
+The instance $(m,n,\phi)$ has size $|\phi| = \poly(m,n)$. Requiring $A$ to satisfy $\phi$ imposes a local constraint on $A$ for every choice of $w \in \{0,1\}^m$ and every choice of $v_1,v_2,v_3 \in \{0,1\}^n$. There are  $2^m \cdot 2^{3n}$ such choices in total, generating an exponentially large constraint system. \\ This is exactly the succinct characterization noted above.
+\end{remark}
+
+\subsubsection*{(2) A verifier that respects the description}
+
+Even setting aside the choice of problem, the previous constructions are not appropriate for this regime because their running time scales with the number of constraints $m$ instead of the size of the description. This dependence is prohibitive when $m = \exp(n)$ as characterized above.
+
+For instance, consider the (unrolled) low-degree PCP for $\QESAT$
+(Algorithm~\ref{alg:qesat-poly-pcp}). The bottleneck is in evaluating the weighted sum $\hat C_r$ over $p_1,\ldots,p_m$. This requires the verifier to read all $m$ equations, taking $\poly(m,n)$ time where $m = \exp(n)$.
+
+\subsection{Arithmetization of $\OSAT$}
+
+Our goal is to replace the boolean formula $\phi$ with a low-degree extension $\hat\phi$ so that checking membership in $\OSAT$ becomes equivalent to checking a polynomial identity which can be verified by a sumcheck-style protocol. This is exactly the approach taken in the previous section.
+
+\begin{lemma}
+\label{lem:osat-arith}
+There is a polynomial-time transformation $T$ such that $T(\mathbb F,(m,n,\phi))$ outputs
+an arithmetic circuit $\hat\phi : \mathbb F^{m+3n+3} \to \mathbb F$ of total
+degree $\le |\phi|$ such that:
+\begin{align*}
+    (m,n,\phi) \in \OSAT
+    \quad\Longleftrightarrow\quad
+    &\exists \text{ multilinear } \hat A : \mathbb F^n \to \mathbb F
+      \text{ with } \hat A(\{0,1\}^n) \subseteq \{0,1\} \text{ such that} \\
+    &\forall\, w \in \{0,1\}^m\ \forall\, v_1,v_2,v_3 \in \{0,1\}^n \quad
+      \hat\phi\bigl(w,v_1,v_2,v_3,\hat A(v_1),\hat A(v_2),\hat A(v_3)\bigr) = 0
+\end{align*}
+\end{lemma}
+
+\begin{proof}
+The transformation $T$ outputs $\hat\phi := \mathrm{arithmetize}(\mathbb
+F,\phi)$.
+
+Recall the standard arithmetization of a boolean formula into an arithmetic circuit:
+\[
+    x \wedge y \mapsto xy, \qquad
+    x \vee y \mapsto 1-(1-x)(1-y), \qquad
+    \bar x \mapsto 1-x,
+\]
+This ensures that the total degree of $\hat\phi$ is $\le |\phi|$ and $\hat\phi \equiv \phi$ for every $x \in \{0,1\}^{m+3n+3}$.
+
+We proceed to verify completeness and soundness of the equivalence.
+
+\medskip
+\textbf{Completeness.} Suppose $(m,n,\phi) \in \OSAT$ with witness $A : \{0,1\}^n \to \{0,1\}$. Let $\hat A$ be the multilinear extension of $A$. Since $\hat A$ agrees with $A$ on $\{0,1\}^n$, it takes boolean values over $\{0,1\}^n$, satisfying the booleanity condition. Moreover, since $\hat\phi \equiv \phi$ on boolean values, for every $w \in \{0,1\}^m$ and $v_1,v_2,v_3 \in \{0,1\}^n$, we have that:
+\[
+    \hat\phi\bigl(w,v_1,v_2,v_3,\hat A(v_1),\hat A(v_2),\hat A(v_3)\bigr)
+    = \phi\bigl(w,v_1,v_2,v_3,A(v_1),A(v_2),A(v_3)\bigr) = 0,
+\]
+so the vanishing condition is satisfied as well.
+
+\medskip
+\textbf{Soundness.} Suppose $(m,n,\phi) \notin \OSAT$. Fix any multilinear
+$\hat A : \mathbb F^n \to \mathbb F$. Either $\hat A$ is not boolean on $\{0,1\}^n$, in which case the booleanity condition is not satisfied, or $\hat A$ is boolean on $\{0,1\}^n$, in which case $\hat A$ agrees on $\{0,1\}^n$ with some $A : \{0,1\}^n \to \{0,1\}$. However, since $(m,n,\phi) \notin \OSAT$, $A$ cannot satisfy $\phi$, so there exist $w \in \{0,1\}^m$ and $v_1,v_2,v_3 \in \{0,1\}^n$ such that:
+\[
+    \hat\phi\bigl(w,v_1,v_2,v_3,\hat A(v_1),\hat A(v_2),\hat A(v_3)\bigr)
+    = \phi\bigl(w,v_1,v_2,v_3,A(v_1),A(v_2),A(v_3)\bigr) \ne 0,
+\]
+so the vanishing condition is not satisfied. \\
+Thus, the right-hand side of the equivalence fails in either case, as required.
+\end{proof}
+
+\subsection{Zero-on-Subcube Testing}
+
+The above characterization requires verifying that a low-degree polynomial vanishes at each point of a boolean subcube. We isolate this as a general primitive: given oracle access to a low-degree function $f : \mathbb F^n \to \mathbb F$, check whether $f$ vanishes on $H^n$ for some $H \subseteq \mathbb F$.
+
+\smallskip
+
+Note that querying $f$ at every point of $H^n$ requires $|H|^n$ queries. This is prohibitive. We therefore carry out an approach analogous to that of the previous construction: \emph{(1) use randomness to combine the constraints $f(a) = 0$ for each $a \in H^n$ into a single constraint and then (2) choose a representation of that constraint that is inexpensive to check.}
+
+\subsubsection*{(1) Combining the constraints}
+
+Let $\mathrm{int} : H \to \{0,\ldots,|H|-1\}$ be an efficiently computable bijection.
+
+Consider the polynomial:
+\[
+    g(X_1,\ldots,X_n) := \sum_{a_1,\ldots,a_n \in H} f(a_1,\ldots,a_n)\, X_1^{\mathrm{int}(a_1)} \cdots X_n^{\mathrm{int}(a_n)}
+\]
+
+\begin{remark}
+    This is analogous to the combining step of the previous construction, where the values $f(a)$ play the role of the equations $p_j$. The coefficients of $g$ are the values of $f$ on $H^n$ and the monomials $X_1^{\mathrm{int}(a_1)}\cdots X_n^{\mathrm{int}(a_n)}$ are distinct and hence linearly independent.
+\end{remark}
+
+Note that, when $f|_{H^n} \equiv 0$, every coefficient of $g$ vanishes, so $g \equiv 0$. Conversely, if $f|_{H^n} \not\equiv 0$, then $g \not\equiv 0$, and since $g$ has individual degree at most $|H|-1$ in each of the $n$ variables by applying Lemma~\ref{lem:sz}:
+\[
+    \Pr_{r_1,\ldots,r_n \gets \mathbb F}[g(r_1,\ldots,r_n) = 0]
+    \le \tfrac{n\cdot(|H|-1)}{|\mathbb F|}
+\]
+
+Hence it suffices to check for random $r_1,\ldots,r_n \in \mathbb F$:
+\[
+    \sum_{a_1,\ldots,a_n \in H} f(a_1,\ldots,a_n)\,
+    r_1^{\mathrm{int}(a_1)} \cdots r_n^{\mathrm{int}(a_n)} \overset{?}{=} 0
+\]
+
+\subsubsection*{(2) Choose an inexpensive representation}
+
+The verifier cannot evaluate $g(r_1,\ldots,r_n)$ directly since it is a sum of $|H|^n$ terms. We instead write the claim as an instance of the sumcheck protocol, so the sum is verified while reading only $\poly(n,|H|,d)$ values. This requires the summand to be a low-degree polynomial in $a$, so we define the following low-degree extension over $H$:
+\[
+    \hat r(X) := \sum_{a \in H} r^{\mathrm{int}(a)}\, L_{a,H}(X)
+\]
+\emph{where $L_{a,H}$ is the lagrange basis polynomial of degree $|H|-1$.}
+
+By construction, $\hat r$ has degree at most $|H|-1$ and $\hat r(a) = r^{\mathrm{int}(a)}$ for every $a \in H$. Hence:
+\[
+    g(r_1,\ldots,r_n) = \sum_{a_1,\ldots,a_n \in H} f(a_1,\ldots,a_n)\, \hat r_1(a_1)\cdots\hat r_n(a_n)
+\]
+where the summand has individual degree at most $d + |H| - 1$ in each variable whenever $f$ has individual degree at most $d$.
+
+\begin{proposition}
+\label{prop:zero-on-subcube}
+Let $H \subseteq \mathbb F$. Let $f : \mathbb F^n \to \mathbb F$ be a polynomial
+of individual degree at most $d$ in each variable. Define for $r = (r_1,\ldots,r_n) \in \mathbb F^n$:
+\[
+    g(r) := \sum_{a_1,\ldots,a_n \in H} f(a_1,\ldots,a_n)\,
+    \hat r_1(a_1)\cdots\hat r_n(a_n)
+\]
+Then the following are satisified:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] If $f|_{H^n} \equiv 0$, then $g(r) = 0$ for every $r \in \mathbb F^n$.
+    \item[\textbf{Soundness.}] If $f|_{H^n} \not\equiv 0$, then
+    $
+        \Pr_{r \gets \mathbb F^n}\bigl[g(r) = 0\bigr] \le \tfrac{n\cdot(|H|-1)}{|\mathbb F|}.
+    $
+\end{description}
+i.e. a nonzero restriction of $f$ to $H^n$ is detected by the random linear combination $g(r)$ with high probability.
+\end{proposition}
+
+\bigskip
+\begin{algorithm}[Zero-on-Subcube Test]
+\label{alg:zero-on-subcube}
+Given oracle access to $f : \mathbb F^n \to \mathbb F$ of individual degree at most $d$ in each variable, and oracle access $f_{\pi_{sc}}$ to the claimed sumcheck strategy table $\pi_{sc}$, which contains the round polynomial $p_k(X)$ for every $k \in [n]$ and every prefix $(r_1,\ldots,r_{k-1}) \in \mathbb F^{k-1}$:
+\begin{enumerate}
+    \item Sample $r_1,\ldots,r_n \in \mathbb F$
+    \item Check that $g(r) = 0$ using sumcheck:
+    \begin{enumerate}[label=(\arabic*)]
+        \item \textit{$k = 1$.} Read $p_1$ and check: $\displaystyle\sum_{h \in H} p_1(h) \overset{?}{=} 0$
+        \item \textit{$k \ge 2$.} Read $p_k$ (on prefix $r_1,\ldots,r_{k-1}$) and check: $\displaystyle\sum_{h \in H} p_k(h) \overset{?}{=} p_{k-1}(r_{k-1})$
+        \item Accept iff all checks pass for $k \in [n]$
+    \end{enumerate}
+    \item Compute $\hat r_i(r_i)$ for $i \in [n]$
+    \item Query $f$ at $(r_1,\ldots,r_n)$ to get $f(r_1,\ldots,r_n)$
+    \item Accept iff
+    $
+        f(r_1,\ldots,r_n)\cdot\textstyle\prod_{i\in[n]} \hat r_i(r_i) \overset{?}{=} p_n(r_n)
+    $
+\end{enumerate}
+\end{algorithm}
+
+\medskip
+
+\begin{remark} Algorithm~\ref{alg:zero-on-subcube} yields the following complexity analysis:
+
+\smallskip
+\textbf{Proof length.} The table $\pi_{sc}[r_1,\ldots,r_n]$ is produced for
+every $r_1,\ldots,r_n \in \mathbb F$ and has size
+$O\bigl(|\mathbb F|^n\cdot(|H|+d)\bigr)$ per entry (one round message per
+variable, each of degree $O(|H|+d)$), giving total proof length:
+\[
+    |\pi_{sc}| = |\mathbb F|^n \cdot O\bigl(|\mathbb F|^n\cdot(|H|+d)\bigr)
+    = |\mathbb F|^{O(n)}\cdot(|H|+d)
+\]
+
+\smallskip
+\textbf{Query complexity.} The verifier makes $O\bigl(n\cdot(|H|+d)\bigr)$
+queries into $\pi_{sc}$ to run the $n$ rounds of sumcheck, plus a single
+query into $f$ at the final challenge point, for a total query complexity
+of $q = O\bigl(n\cdot(|H|+d)\bigr) + 1$.
+
+\smallskip
+\textbf{Randomness complexity.} The verifier samples
+$r_1,\ldots,r_n \in \mathbb F$ to define the claim and
+$\gamma_1,\ldots,\gamma_n \in \mathbb F$ as the sumcheck challenges,
+using $2n\log|\mathbb F|$ random bits.
+
+\smallskip
+\textbf{Running time.} $V_{sc}$ runs in time $\poly(n,|H|,d)$, and
+evaluating $\hat r_i(s_i)$ for each $i \in [n]$ via $\mathrm{int}$ and the
+Lagrange basis takes a further $\poly(n,|H|)$ time.
+\end{remark}
+
+\smallskip
+
+\begin{proof}[Proof of Proposition~\ref{prop:zero-on-subcube}]
+We verify completeness and soundness for Algorithm~\ref{alg:zero-on-subcube}.
+
+\medskip
+\textbf{Completeness.} Suppose $f|_{H^n} \equiv 0$. Then every summand of $g(r)$ contains the factor $f(a_1,\ldots,a_n) = 0$, so $g(r) = 0$ for every $r \in \mathbb F^n$. Let $\pi_{sc}[r]$ be the strategy table of the honest sumcheck prover for the (true) claim $g(r) = 0$. Then every consistency check passes. Moreover, the final round value is
+$f(\gamma_1,\ldots,\gamma_n)\cdot\prod_{i\in[n]}\hat r_i(\gamma_i) = p_n(\gamma_n)$ so the final check passes as well.
+
+The verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $f|_{H^n} \not\equiv 0$. Fix any proof $(f, \tilde\pi_{sc})$. Note that the proof is fixed before $r$ and $\gamma$ are sampled. Conditioning on $g(r) \neq 0$, the claim fed to sumcheck is false. Note that the summand $f(a)\prod_{i\in[n]}\hat r_i(a_i)$ has individual degree at most $d+|H|-1$ in each of the $n$ variables, since $f$ has individual degree at most $d$ and each $\hat r_i$ has degree at most $|H|-1$. This is a false sumcheck claim on $n$ variables so:
+\[
+    \Pr_{\gamma}\bigl[V^{f,\tilde\pi_{sc}}(r;\gamma) = 1 \mid \Sigma_f(r) \neq 0\bigr] \le \tfrac{n(|H|-1+d)}{|\mathbb F|}
+\]
+Therefore:
+\begin{align*}
+    \Pr_{r,\gamma}\bigl[V^{f,\tilde\pi_{sc}}(r;\gamma) = 1\bigr]
+    &\le \Pr_r\bigl[g(r) = 0\bigr] + \Pr_\gamma\bigl[V \text{ accepts} \mid g(r) \neq 0\bigr] \\
+    &\le \tfrac{n(|H|-1)}{|\mathbb F|} + \tfrac{n(|H|-1+d)}{|\mathbb F|}
+    \le \tfrac{2n(|H|-1+d)}{|\mathbb F|}
+\end{align*}
+\end{proof}
+
+\subsection{PCP for $\OSAT$}
+
+We now combine the previous sections to develop a PCP for $\OSAT$.
+
+Define the following given a claimed witness extension $\pi_{\hat A} : \mathbb F^n \to \mathbb F$:
+\begin{align*}
+    &f_1(a) := \pi_{\hat A}(a)\bigl(1-\pi_{\hat A}(a)\bigr) \\
+    &f_2(w,v_1,v_2,v_3) := \hat\phi\bigl(w,v_1,v_2,v_3,\pi_{\hat A}(v_1),\pi_{\hat A}(v_2),\pi_{\hat A}(v_3)\bigr)
+\end{align*}
+
+By Lemma~\ref{lem:osat-arith}, we have that $(m,n,\phi) \in \OSAT$ if and only if there exists a multilinear $\hat A: \mathbb F^n \to \mathbb F$ such that $f_1|_{\{0,1\}^n} \equiv 0$, i.e. $\hat A$ is boolean on $\{0,1\}^n$, and $f_2|_{\{0,1\}^{m+3n}} \equiv 0$, i.e. $\hat\phi$ vanishes on $\{0,1\}^{m+3n}$ after substituting $\hat A$ in at $v_1,v_2,v_3$.
+
+\bigskip
+\begin{algorithm}[PCP for $\OSAT$]
+\label{alg:osat-pcp}
+Given oracle access to $f_{\pi_{\hat A}}$, the claimed multilinear extension $\pi_{\hat A} : \mathbb F^n \to \mathbb F$ of a witness $A : \{0,1\}^n \to \{0,1\}$, and oracle access to the claimed sumcheck strategy tables $\pi_{sc}^{(1)}$ and $\pi_{sc}^{(2)}$ for $f_1$ and $f_2$, as in Algorithm~\ref{alg:zero-on-subcube}:
+\begin{enumerate}
+    \item Compute $\hat\phi := T(\mathbb F,(m,n,\phi))$ for $|\mathbb F| = \poly(|\phi|)$
+    \item Run Algorithm~\ref{alg:zero-on-subcube} on $f_1$ with $H = \{0,1\}$, $d = 2$ and $n$ variables
+    \item Run Algorithm~\ref{alg:zero-on-subcube} on $f_2$ with $H = \{0,1\}$, $d = |\phi|$ and $m+3n$ variables
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+\begin{remark} Algorithm~\ref{alg:osat-pcp} yields the following complexity analysis:
+
+\smallskip
+\textbf{Proof length.} The proof consists of the evaluation table of $\pi_{\hat A}$ together with the strategy tables $\pi_{sc}^{(1)}$ and $\pi_{sc}^{(2)}$, so $|\pi_{\hat A}| = |\mathbb F|^n$, $|\pi_{sc}^{(1)}| = O(|\mathbb F|^{2n})$, and $|\pi_{sc}^{(2)}| = O\bigl(|\mathbb F|^{2(m+3n)}\,|\phi|\bigr)$, giving total proof length $\ell = |\mathbb F|^{O(m+n)}\cdot\poly(|\phi|)$. Taking $|\mathbb F| = \poly(|\phi|)$ yields $\ell = 2^{\poly(n)}$, since $|\phi| = \poly(m,n)$ and $m = \poly(n)$.
+
+\smallskip
+\textbf{Query complexity.} The verifier makes $O(n)$ queries into $\pi_{sc}^{(1)}$ and $O\bigl((m+3n)\,|\phi|\bigr)$ queries into $\pi_{sc}^{(2)}$ to run the two sumchecks. Evaluating $f_1$ at its final challenge point costs $1$ query into $\pi_{\hat A}$ and evaluating $f_2$ costs $3$, giving a total query complexity of $q = O\bigl((m+3n)\,|\phi|\bigr) + 4 = \poly(n)$.
+
+\smallskip
+\textbf{Randomness complexity.} The verifier samples $r^{(1)},\gamma^{(1)} \in \mathbb F^n$ and $r^{(2)},\gamma^{(2)} \in \mathbb F^{m+3n}$, using $(2m+8n)\log|\mathbb F|$ random bits.
+
+\smallskip
+\textbf{Running time.} Computing $\hat\phi$, evaluating it at the final challenge point of the second sumcheck, and running both sumchecks each take $\poly(|\phi|) = \poly(n)$ time.
+\end{remark}
+
+\begin{remark}
+\label{rem:osat-multilinear-test}
+The above analysis assumes that $f_{\pi_{\hat A}}$ is the evaluation table of a multilinear function $\hat A$. This is also what justifies the individual degree bound $d = |\phi|$ for $f_2$, since $\hat\phi$ has total degree at most $|\phi|$ and $\hat A$ has degree $1$ in each variable. Bridging this gap requires the addition of a multilinearity test, together with self-correction to recover trustworthy evaluations of $\pi_{\hat A}$ at the queried points, in exactly the same way as in Remark~\ref{rem:qesat-lde-lowdeg-test}. The test contributes $q_{LDT} = \poly(n)$ queries and $\poly(n)$ running time, so the parameters above are unchanged up to $\poly(n)$ factors.
+\end{remark}
+
+\begin{proof}[Proof of Theorem~\ref{thm:nexp-pcp}]
+We verify completeness and soundness for Algorithm~\ref{alg:osat-pcp}.
+
+\medskip
+\textbf{Completeness.} Suppose $(m,n,\phi) \in \OSAT$ with witness $A$. Let $\pi_{\hat A}$ be the multilinear extension of $A$, and let $\pi_{sc}^{(1)}$ and $\pi_{sc}^{(2)}$ be the strategy tables of the honest sumcheck prover for the claims $\Sigma_{f_1}(r^{(1)}) = 0$ and $\Sigma_{f_2}(r^{(2)}) = 0$. By Lemma~\ref{lem:osat-arith}, $f_1|_{\{0,1\}^n} \equiv 0$ and $f_2|_{\{0,1\}^{m+3n}} \equiv 0$. Thus, by completeness of Algorithm~\ref{alg:zero-on-subcube}, both runs accept.
+
+The verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $(m,n,\phi) \notin \OSAT$. Fix any proof $\bigl(\pi_{\hat A}, \tilde\pi_{sc}^{(1)}, \tilde\pi_{sc}^{(2)}\bigr)$, where $\pi_{\hat A}$ is the evaluation table of some multilinear $\hat A$. The proof is fixed before $r^{(1)},\gamma^{(1)},r^{(2)},\gamma^{(2)}$ are sampled, so $\hat A$ does not depend on them. By Lemma~\ref{lem:osat-arith}, we have the following cases:
+\begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+    \item \textbf{$\hat A$ is not boolean on $\{0,1\}^n$.}\;
+          Then $f_1|_{\{0,1\}^n} \not\equiv 0$, so by Algorithm~\ref{alg:zero-on-subcube} with $|H|-1+d = 3$, the first run accepts with probability at most $\frac{6n}{|\mathbb F|}$.
+
+    \item \textbf{$\hat A$ is boolean on $\{0,1\}^n$.}\;
+          Then $\hat A$ agrees on $\{0,1\}^n$ with some $A : \{0,1\}^n \to \{0,1\}$, which does not satisfy $\phi$, so $f_2|_{\{0,1\}^{m+3n}} \not\equiv 0$. By Algorithm~\ref{alg:zero-on-subcube} with $|H|-1+d = |\phi|+1$, the second run accepts with probability at most $\frac{2(m+3n)(|\phi|+1)}{|\mathbb F|}$.
+\end{enumerate}
+The verifier only accepts if both runs accept. Therefore:
+\[
+    \Pr\bigl[V^{\tilde\pi}(x;r,\gamma) = 1\bigr] \le \tfrac{2(m+3n)(|\phi|+1)}{|\mathbb F|}
+\]
+Taking $|\mathbb F| = \poly(|\phi|)$ sufficiently large makes this at most $\tfrac12$.
+\end{proof}
+
+Theorem~\ref{thm:nexp-pcp} follows since $\OSAT$ is $\NEXP$-complete.
+
+\bibliographystyle{alpha}
+\bibliography{references}
+
+\end{document}
