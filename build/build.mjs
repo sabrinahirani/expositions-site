@@ -350,7 +350,6 @@ function buildIndex(site) {
     return `
       <li class="card">
         <a class="card-title" href="${n.slug}/">${esc(n.title)}</a>
-        ${n.summary ? `<p class="card-summary">${esc(n.summary)}</p>` : ''}
         <div class="card-meta">${tags}${deps ? `<span class="deps">Builds on ${deps}</span>` : ''}</div>
       </li>`;
   }).join('');
@@ -371,7 +370,6 @@ function buildIndex(site) {
 </header>
 <main class="index-main">
   <h1>${esc(site.title)}</h1>
-  ${site.description ? `<p class="lede">${esc(site.description)}</p>` : ''}
   <ol class="cards">${items}</ol>
 </main>
 <script src="assets/notes.js"></script>

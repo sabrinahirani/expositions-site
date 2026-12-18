@@ -345,24 +345,14 @@ ol.bib li { display: grid; grid-template-columns: 4.8rem 1fr; gap: 0.6rem; margi
 .index-main { max-width: 46rem; margin: 0 auto; padding: 5rem 1.5rem 6rem; }
 .index-main h1 { font-size: 3rem; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; margin: 0 0 1rem; }
 .lede { color: var(--muted); font-size: 1.1rem; margin-bottom: 3rem; max-width: 34rem; }
-.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.9rem; counter-reset: card; }
-.card {
-  counter-increment: card; position: relative;
-  padding: 1.35rem 1.5rem 1.35rem 4rem;
-  border: 1px solid var(--rule); border-radius: 16px;
-  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
-}
-.card:hover { border-color: var(--accent-line); box-shadow: 0 8px 24px rgb(91 75 245 / 0.08); transform: translateY(-1px); }
-.card::before {
-  content: counter(card, decimal-leading-zero);
-  position: absolute; left: 1.5rem; top: 1.55rem;
-  font-size: 0.8rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums;
-}
+.index-main h1 { margin-bottom: 2.5rem; }
+.cards { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--rule); }
+.card { position: relative; padding: 1.4rem 0; border-bottom: 1px solid var(--rule); }
 .card-title { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.015em; color: var(--text); }
 .card-title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .card-title:hover { color: var(--accent); }
 .card-summary { margin: 0.35rem 0 0.8rem; color: var(--text-2); font-size: 0.95rem; }
-.card-meta { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; font-size: 0.75rem; color: var(--muted); }
+.card-meta { margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; font-size: 0.75rem; color: var(--muted); }
 .tag { background: var(--accent-soft); color: var(--accent); padding: 0.15rem 0.6rem; border-radius: 999px; font-weight: 500; }
 .deps { margin-left: 0.25rem; }
 .deps a { position: relative; z-index: 1; color: var(--text-2); font-weight: 500; }
