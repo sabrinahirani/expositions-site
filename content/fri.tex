@@ -1,0 +1,1085 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{palatino}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{cite}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\IOP}{\mathsf{IOP}}
+\newcommand{\IOPP}{\mathsf{IOPP}}
+\newcommand{\RS}{\mathrm{RS}}
+\newcommand{\Fold}{\mathrm{Fold}}
+\newcommand{\Err}{\mathrm{Err}}
+\newcommand{\Fail}{\mathrm{Fail}}
+\newcommand{\Drop}{\mathrm{Drop}}
+\newcommand{\abs}[1]{\lvert #1 \rvert}
+
+\newcounter{algorithm}[section]
+\renewcommand{\thealgorithm}{\thesection.\arabic{algorithm}}
+
+\newenvironment{algorithm}[1][]{
+  \refstepcounter{algorithm}
+  \par\noindent\textbf{Algorithm \thealgorithm}
+  \if\relax\detokenize{#1}\relax\else~\textbf{(#1)}\fi
+  \par
+}{}
+
+\usepackage{titlesec}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing{\subsection}{0pt}{10pt}{4pt}
+
+\title{\textbf{FRI: Fast Reed-Solomon IOPP}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{The Premise}
+
+Recall that low-degree testing asks: \emph{can we distinguish low-degree polynomials from functions that are far from any low-degree polynomial using only a small number of queries?} We now revisit this question in the regime where the degree $d$ is a constant fraction of the domain size $L$, i.e. $d = \Theta(|L|)$, so the $d+2$ queries required by the candidate test are prohibitive.
+
+\medskip
+
+\textbf{The Reed--Solomon Code.} Fix a finite field $\mathbb{F}$ with domain $L \subseteq \mathbb{F}$. Fix a degree bound $d < |L|$. \\ The RS code is the set of evaluation tables of low-degree polynomials over $L$:
+\[
+    \mathrm{RS}[\mathbb{F}, L, d] := \bigl\{ f : L \to \mathbb{F} \;:\; \deg(f) \le d \bigr\}
+\]
+Note that $L$ is a subset of the field rather than all of $\mathbb{F}_q$. \\
+Again we measure distance by the \emph{relative hamming distance}:
+\[
+    \delta(f, \mathrm{RS}[\mathbb{F}, L, d]) = \min_{p \in \mathrm{RS}[\mathbb{F}, L, d]} \; \Pr_{x \in L}[f(x) \neq p(x)]
+\]
+
+\medskip
+
+We aim to provide an efficient \emph{proximity test} for this code in the setting where $d = \Theta(|L|)$.
+
+\begin{definition}
+A proximity test for $\mathrm{RS}[\mathbb{F}, L, d]$ is a randomized algorithm, which when given oracle access to $f : L \to \mathbb{F}$, satisfies the following:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\normalfont\bfseries\itshape Completeness.] If $f \in \mathrm{RS}[\mathbb{F}, L, d]$, then the test accepts with probability $1$
+    \item[\normalfont\bfseries\itshape Soundness.] If $f$ is $\delta$-far from $\mathrm{RS}[\mathbb{F}, L, d]$, then the test rejects with probability at least $1 - \varepsilon(\delta)$
+\end{description}
+\end{definition}
+
+Recall that a simple proximity test makes $d+2$ queries by interpolating the answers to $d+1$ points and checking consistency at an additional random point. This is optimal since any $d+1$ evaluations are consistent with some polynomial of degree at most $d$. Hence proximity testing requires a constant fraction of the domain in the constant-rate regime $d = \Theta(|L|)$. \emph{We overcome this limitation by relaxing the model to allow the tester to query oracles supplied by an untrusted prover, achieving query complexity $O(\log d)$ or better.}
+
+\begin{definition}
+\label{def:IOPP}
+An interactive oracle proof of proximity for a code $C \subseteq \Sigma^{n}$ is a pair $(P, V)$ where $P$ is a computationally unbounded prover and $V$ is a probabilistic polynomial-time verifier that exchange messages over multiple rounds at the end of which the verifier $V$ outputs either $1$ (to accept) or $0$ (to reject). In round $i$, the prover sends an oracle $\pi_i$ and the verifier, given oracle access to $f, \pi_1,\ldots,\pi_i$, replies with a message $m_i$. We write $\langle P(f), V^{f}(\delta; r) \rangle$ for the output of $V$ with randomness $r$ after interacting with $P$ in this manner. The pair $(P, V)$ must satisfy:
+\newpage
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] For every $f \in C$,
+    $
+        \Pr_{r}\bigl[\langle P(f), V^{f}(\delta; r) \rangle = 1\bigr] \ge 1 - \varepsilon_c
+    $
+    \item[\textbf{Soundness.}] For every $f$ with $\delta(f, C) \ge \delta$ and any (possibly cheating) prover $\tilde{P}$,
+    \[
+        \Pr_{r}\bigl[\langle \tilde{P}(f), V^{f}(\delta; r) \rangle = 1\bigr] \leq \varepsilon_s
+    \]
+\end{description}
+We denote by $\IOPP$ the class of codes admitting interactive oracle proofs of proximity.
+\end{definition}
+
+\smallskip
+
+\textbf{Smooth Domains.} Henceforth we restrict our attention to \emph{smooth} domains, i.e.\ multiplicative subgroups $L = \langle \omega \rangle \subseteq \mathbb{F}^*$ with $\mathrm{ord}(\omega) = |L| =  2^{\kappa}$. This structure allows the protocol to recursively halve the domain.
+
+\medskip
+
+\begin{theorem}
+\label{thm:FRI}
+    For every field $\mathbb{F}$, smooth domain $L \subseteq \mathbb{F}$, and $d < |L|$,
+    \[
+        \mathrm{RS}[\mathbb{F}, L, d] \in \mathsf{IOPP}\left[
+        \begin{aligned}
+            &\varepsilon_c = 0, \; \varepsilon_s(\delta) = 1 - \delta, \; k = O(\log d), \; \ell = O(|L|), \\
+            &q = O(\log d), \; r = O(\log d),  \; \mathrm{pt} = O(|L|), \; \mathrm{vt} = O(\log |L|)
+        \end{aligned}
+        \right]
+    \]
+\end{theorem}
+
+\begin{remark}
+    This is referred to as the FRI protocol (Fast Reed--Solomon IOPP). In comparison to the $d+2$ queries required by the candidate test, this test only makes $O(\log d)$ queries by introducing a prover which takes only linear time to produce a proof of linear length.
+\end{remark}
+
+\section{Some Intuition}
+
+We begin by describing a classical divide-and-conquer algorithm for polynomial evaluation over a smooth domain. The algorithm recursively folds pairs of evaluations to obtain an equivalent evaluation problem over a smaller domain. This recursive folding procedure forms the basis of FRI.
+
+\subsection{The Fast Fourier Transform}
+
+\textbf{Even and Odd Decomposition.} A polynomial $\hat{f} \in \mathbb{F}[x]$ can be specified by coefficients $\hat{f}(x) = \sum_{j} c_j x^j$. By splitting the coefficients by the parity of their index, we attain a decomposition of $\hat{f}$ in terms of two polynomials $\hat{g}$ and $\hat{h}$ of roughly half the degree.  Indeed:
+\[
+    \hat{f}(x) = \sum_{i} c_{2i} \cdot x^{2i} + \sum_{i} c_{2i+1} \cdot x^{2i+1} = \hat{g}(x^2) + x \cdot \hat{h}(x^2)
+\]
+\textbf{Notation.} We write going forward $\hat{g} = \mathrm{even}(\hat{f})$ and $\hat{h} = \mathrm{odd}(\hat{f})$.
+
+\bigskip
+
+This decomposition splits the degree bound evenly between the two halves.
+
+\begin{lemma}
+\label{lem:even-odd-degree}
+    Let $d$ be even. Then $\deg(\hat{f}) < d$ if and only if $\deg(\hat{g}) < d/2$ and $\deg(\hat{h}) < d/2$.
+\end{lemma}
+
+\begin{proof}
+    Write
+    $
+        \hat{f}(x) = \sum_{j \geq 0} c_j x^j
+    $.
+
+    Then the even-degree part and odd-degree part are given by:
+    \[
+        \hat{g}(x) = \sum_{i \geq 0} c_{2i} x^i,
+        \quad \quad
+        \hat{h}(x) = \sum_{i \geq 0} c_{2i+1} x^i
+    \]
+    Both $2i < d$ and $2i+1 < d$ hold if and only if $i < d/2$. Hence all coefficients of $\hat{f}$ at degrees $j \geq d$ vanish if and only if all coefficients of $\hat{g}$ and $\hat{h}$ at degrees $i \geq d/2$ vanish. This is equivalent to:
+    \[
+        \deg(\hat{f}) < d
+        \iff
+        \deg(\hat{g}) < d/2
+        \text{ and }
+        \deg(\hat{h}) < d/2
+    \]
+\end{proof}
+
+\textbf{The Radix-2 FFT.} We now use this decomposition to evaluate $\hat{f}$ over a smooth domain $L = \langle \omega \rangle$.
+
+The structure of $L$ gives us the following useful properties:
+\begin{enumerate}[label=(\arabic*)]
+    \item We know $\mathrm{ord}(\omega) = |L|$ which implies $\omega^{|L|/2}=-1$ so
+    $
+        -\omega^i = \omega^{i+|L|/2}
+    $. \\
+    This means that the negation of the point at index $i$ is the point at index $i+|L|/2$.
+
+    \item The squared domain
+    $
+        L^2 := \{x^2 : x\in L\} = \langle \omega^2\rangle
+    $
+    has size $|L|/2$. \\ Indeed, every element of $L^2$ has exactly two preimages in $L$, i.e. $x$ and $-x$.
+\end{enumerate}
+Hence, as $i$ ranges over $0, \dots, |L|/2 -1$, the points $\omega^i$ and $-\omega^i=\omega^{i+|L|/2}$ together cover all of $L$. Furthermore, $\omega^i$ and $-\omega^i$ both square to $\omega^{2i} \in L^2$. Since $\hat{f}(x)=\hat{g}(x^2)+x\hat{h}(x^2)$, the values of $\hat{g}$ and $\hat{h}$ at $\omega^{2i}$ give the values of $\hat{f}$ at both $\omega^i$ and $-\omega^i$. We can therefore reduce evaluations over $L$ to two evaluations over the smaller domain $L^2$. This yields the following algorithm.
+
+\bigskip
+
+\begin{algorithm}[Radix-2 FFT]
+\label{alg:FFT}
+\begin{enumerate}
+    \item Output $c_0$ if $|L| = 1$
+    \item Recurse to evaluate $\hat{g} = \mathrm{even}(\hat{f})$ on $L^2 = \langle \omega^2 \rangle$
+    \item Recurse to evaluate $\hat{h} = \mathrm{odd}(\hat{f})$ on $L^2 = \langle \omega^2 \rangle$
+    \item For $i = 0, 1, \ldots, |L|/2 - 1$, set:
+    \[
+        \hat{f}(\omega^i) := \hat{g}(\omega^{2i}) + \omega^i \cdot \hat{h}(\omega^{2i}), \qquad
+        \hat{f}(-\omega^i) := \hat{g}(\omega^{2i}) - \omega^i \cdot \hat{h}(\omega^{2i})
+    \]
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+\begin{proposition}
+\label{prop:FFT}
+    Algorithm~\ref{alg:FFT} correctly computes $\hat{f}$ on $L$ using $O(|L| \log |L|)$ operations.
+\end{proposition}
+
+\begin{proof}
+We proceed to verify correctness and efficiency for Algorithm~\ref{alg:FFT}.
+
+\medskip
+\textbf{Correctness.} Fix $i \in \{0, \ldots, |L|/2 - 1\}$. By the even and odd decomposition:
+\[
+    \hat{f}(\omega^i) = \hat{g}\bigl((\omega^i)^2\bigr) + \omega^i \cdot \hat{h}\bigl((\omega^i)^2\bigr) = \hat{g}(\omega^{2i}) + \omega^i \cdot \hat{h}(\omega^{2i})
+\]
+Furthermore, $(-\omega^i)^2 = \omega^{2i}$ so:
+\[
+    \hat{f}(-\omega^i) = \hat{g}(\omega^{2i}) + (-\omega^i) \cdot \hat{h}(\omega^{2i}) = \hat{g}(\omega^{2i}) - \omega^i \cdot \hat{h}(\omega^{2i})
+\]
+This evaluates $\hat{f}$ on every point of $L$ since $\{\omega^i, -\omega^i\}_{i=0}^{|L|/2-1}$ covers all of $L$
+
+\medskip
+\textbf{Efficiency.} Let $T(|L|)$ denote the number of operations. Steps 1 and 2 are two instances of the same problem over $L^2$, which has half the size. Step 3 performs $O(|L|)$ operations. Therefore:
+\[
+    T(|L|) = 2 \cdot T(|L|/2) + O(|L|) = O(|L| \log |L|) \qedhere
+\]
+\end{proof}
+
+\smallskip
+\begin{remark}
+The nested structure $L \supseteq L^2 \supseteq L^4 \supseteq \cdots$ is what enables the recursion. Each squaring halves the domain, so $L^{2^j}$ is again a smooth domain and the recursion depth is $\log |L|$. By contrast, a naive evaluation of $\hat{f}$ at each of the $|L|$ points of $L$ takes $O(|L|^2)$ operations.
+\end{remark}
+
+\begin{remark}
+    The even and odd decomposition is not only useful for evaluation. We have seen that a function $f : L \to \mathbb{F}$ satisfies $\deg(\hat{f}) < d$ if and only if there exist $g, h : L^2 \to \mathbb{F}$ with $\deg(\hat{g}), \deg(\hat{h}) < d/2$ such that $f(x) = g(x^2) + x \cdot h(x^2)$ for all $x \in L$.
+Consequently, the membership problem for $\mathrm{RS}[\mathbb{F}, L, d]$ can be reduced to two membership problems for $\mathrm{RS}[\mathbb{F}, L^2, d/2]$, each over a domain of half the size and with half the degree bound.
+\end{remark}
+
+\subsection{A Candidate Test}
+
+We now use the \emph{even and odd decomposition} to construct a proximity test.
+
+\bigskip
+
+\begin{algorithm}[Candidate Test \#1]
+\label{alg:attempt-1}
+\begin{enumerate}
+    \item $P$ computes $\hat{g} = \mathrm{even}(\hat{f})$ and $\hat{h} = \mathrm{odd}(\hat{f})$
+    \item $P$ sends $g := \hat{g}|_{L^2}$ and $h := \hat{h}|_{L^2}$ to $V$
+    \item $V$ samples $\mu \in L$ and checks that $f(\mu) = g(\mu^2) + \mu \cdot h(\mu^2)$
+    \item Recurse to test $g \in \mathrm{RS}[\mathbb{F}, L^2, d/2]$ and $h \in \mathrm{RS}[\mathbb{F}, L^2, d/2]$
+\end{enumerate}
+\end{algorithm}
+
+However this approach gives the following problems.
+
+\medskip
+
+\textbf{\textit{Problem \#1.}} Each iteration makes $3$ queries, i.e. to $f$, $g$, $h$, and produces $2$ recursive calls, so the query complexity is given by the recursion:
+\[
+    q(d) = 3 + 2 \cdot q(d/2) = \Theta(d)
+\]
+This is no better than the testing lower bound from the candidate test.
+
+\medskip
+
+\textbf{\textit{Problem \#2.}} Furthermore, the distance from the code may be reduced by each such recursive call. Each error of $g$ or $h$ at point $\nu \in L^2$ can corrupt the values of $f$ at both square roots $\pm\mu$ of $\nu$. For example, $f$ may have $40$ errors out of $100$ locations (so $\delta = 0.4$) while $g$ and $h$ may have only $10$ errors each out of $50$ locations (so $\delta = 0.2$ each). In general:
+\[
+    \delta \;\to\; \delta/2 \;\to\; \delta/4 \;\to\; \cdots \;\to\; \delta/2^{r}
+\]
+The recursion depth is $r = \Theta(\log d)$, so the distance in the final rounds can shrink to $\delta/2^r = \delta/\Theta(d)$. A verifier that queries $q$ random points of such a function sees a corrupted position with probability only $O(q\delta/d)$, so soundness degrades with the depth of the recursion.
+
+\subsection{Another Candidate Test}
+
+Both problems arise from having two subproblems. We therefore \emph{merge} these subproblems by taking a random linear combination, i.e. the verifier sends a random challenge $\alpha \in \mathbb{F}$ after receiving $g$ and $h$, and the protocol continues with the \emph{folded} function $f_\alpha := g + \alpha h$.
+
+\medskip
+
+Merging is useful only if it \emph{preserves membership in the code}, i.e. \emph{the degree of the functions}, meaning $f_\alpha$ should have degree less than $d/2$ when both $g$ and $h$ do and degree at least $d/2$ if either $g$ or $h$ does.
+
+\begin{proposition}
+\label{prop:fold-noise-free}
+    Let $g, h : L^2 \to \mathbb{F}$ be polynomials. Let $f_\alpha := g + \alpha h$.
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Completeness.] If $\deg(g), \deg(h) < d/2$, then $\deg(f_\alpha) < d/2$
+        \item[\normalfont\bfseries\itshape Soundness.] If $\deg(g) \ge d/2$ or $\deg(h) \ge d/2$, then $\Pr_\alpha[\deg(f_\alpha) \ge d/2] \ge 1 - \tfrac{1}{|\mathbb{F}|}$
+    \end{description}
+\end{proposition}
+
+\begin{proof} We proceed to verify completeness and soundness for the folded function $f_\alpha$.
+
+\medskip
+\textbf{Completeness.}
+Completeness is immediate since $\deg(g + \alpha h) \le \max\{\deg(g), \deg(h)\}$.
+
+\medskip
+\textbf{Soundness.}
+Let $D := \max\{\deg(g), \deg(h)\} \ge d/2$. We show that $\Pr_\alpha[\deg(g + \alpha h) < D] \le 1/|\mathbb{F}|$.
+
+Let $g_D$ and $h_D$ denote the coefficients of $x^D$ in $g$ and $h$, which are not both zero.
+
+We have the following cases:
+\begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+    \item $h_D = 0$. The coefficient of $x^D$ in $g + \alpha h$ is $g_D \ne 0$ for any choice of $\alpha$.
+    \item $h_D \ne 0$. The coefficient of $x^D$ in $g + \alpha h$ is $g_D + \alpha h_D$, which vanishes for a single value, i.e. $\alpha = -g_D/h_D$.
+\end{enumerate}
+In either case at most one choice of $\alpha$ lowers the degree, so:
+\[\Pr_\alpha[\deg(f_\alpha) \ge d/2] \ge \Pr_\alpha[\deg(f_\alpha) \ge D] \ge 1 - 1/|\mathbb{F}|\]
+\end{proof}
+We now improve the previous proximity test using \emph{folding}.
+
+\bigskip
+
+\begin{algorithm}[Candidate Test \#2]
+\label{alg:attempt-2}
+\begin{enumerate}
+    \item $P$ computes $\hat{g} = \mathrm{even}(\hat{f})$ and $\hat{h} = \mathrm{odd}(\hat{f})$
+    \item $P$ sends $g := \hat{g}|_{L^2}$ and $h := \hat{h}|_{L^2}$ to $V$
+    \item $V$ samples $\mu \in L$ and checks that $f(\mu) = g(\mu^2) + \mu \cdot h(\mu^2)$
+    \item $V$ samples $\alpha \in \mathbb{F}$ and sends it to $P$
+    \item $P$ sets $f_\alpha := g + \alpha h$ and sends $f_\alpha : L^2 \to \mathbb{F}$ to $V$
+    \item $V$ checks that $f_\alpha(\mu^2) = g(\mu^2) + \alpha \cdot h(\mu^2)$
+    \item Recurse to test $f_\alpha \in \mathrm{RS}[\mathbb{F}, L^2, d/2]$
+\end{enumerate}
+\end{algorithm}
+
+This resolves the problems from the previous approach.
+
+\medskip
+\textbf{\textit{Problem \#1.}} Each iteration makes $4$ queries, i.e. to $f(\mu)$, $g(\mu^2)$, $h(\mu^2)$, $f_\alpha(\mu^2)$, and produces a \emph{single} recursive call, so the query complexity is given by the recursion:
+\[
+    q(d) = 4 + q(d/2) = O(\log d)
+\]
+
+\medskip
+
+\textbf{\textit{Problem \#2.}} Now suppose $f$ is $\delta$-far from $\mathrm{RS}[\mathbb{F}, L, d]$. Consider the folded function $f_\alpha = g + \alpha h$. At any point where $g$ or $h$ has an error, $f_\alpha$ also has an error, unless the errors cancel for the chosen value of $\alpha$. The relative distance is therefore \emph{preserved}, up to possible cancellations.
+
+\medskip
+
+\textbf{A Cheating Prover.}
+So far we have assumed an \emph{honest} prover, i.e. that the provided oracles $f_\alpha$, $g$, $h$ are truly the fold, even part and odd part of $f$. However a cheating prover can instead choose these oracles to be any function, e.g. some function closer to the code than the true fold. Only the consistency checks tie the supplied oracle back to $f$, and each inspects only a single random point $\mu \in L$ so, if the oracle disagrees with the honest function on a $\eta$ fraction of the domain, then the consistency check catches this with probability only $\eta$.
+
+The prover can attempt this in each of the $r = \Theta(\log d)$ rounds. Suppose the supplied oracle disagrees with the honest function on a constant fraction $\eta$ of the domain. A single random query detects this with probability $\eta$ so the probability that $k$ independent queries miss this is $(1-\eta)^k$. A union bound over the $r$ rounds gives total failure probability at most $rp$ which requires this probability to be $p = O(1/r)$, i.e. $k = \Theta(\log r)$ queries per round. The total query complexity is then
+$
+    r \cdot k = \Theta(\log d \cdot \log\log d)
+$
+rather than $O(\log d)$. Hence checking consistency independently in every round forfeits the savings from folding. We therefore need a different protocol.
+
+\section{The FRI Protocol}
+
+We make the following changes from the previous candidate test to account for a cheating prover.
+\begin{enumerate}[label=(\arabic*)]
+    \item \emph{Drop the oracles $g$ and $h$.} These are not needed since the fold $f_\alpha = g + \alpha h$ can be computed \emph{directly} from $f$. This eliminates the need to check their consistency with $f$.
+    \item \emph{Perform a single multi-round consistency check.} We check consistency across all rounds along a \emph{single} random path of the recursion, i.e. we sample a single $\mu \in L$ and check consistency at $\mu^{2^i}$ for every choice of $i$. By reusing a random path across all rounds, we can check consistency throughout the recursion with only a constant number of queries, rather than paying for queries in each round, i.e. the previous union bound.
+\end{enumerate}
+
+\smallskip
+
+Recall that $\hat{f}(x) = \hat{g}(x^2) + x \cdot \hat{h}(x^2)$ so:
+\[
+    \hat{f}(\gamma) = \hat{g}(\gamma^2) + \gamma \cdot \hat{h}(\gamma^2), \qquad
+    \hat{f}(-\gamma) = \hat{g}(\gamma^2) - \gamma \cdot \hat{h}(\gamma^2)
+    \qquad \forall \gamma \in L
+\]
+
+\smallskip
+Solving for $\hat{g}(\gamma^2)$ and $\hat{h}(\gamma^2)$ expresses both in terms of the evaluations $\hat{f}(\gamma)$ and $\hat{f}(-\gamma)$.
+
+\begin{definition}
+\label{def:fold}
+    Let $f : L \to \mathbb{F}$. Let $\alpha \in \mathbb{F}$. The fold of $f$ with challenge $\alpha$ is the function:
+    \[
+    \mathrm{Fold}(f, \alpha) : L^2 \to \mathbb{F}
+    \qquad
+        \mathrm{Fold}(f, \alpha)(\gamma^2) := \frac{f(\gamma) + f(-\gamma)}{2} + \alpha \cdot \frac{f(\gamma) - f(-\gamma)}{2\gamma}
+    \]
+\end{definition}
+
+\begin{remark}
+    The definition is well-defined, i.e. depends only on $\gamma^2$ and not on the choice of square root $\gamma$ or $-\gamma$. Indeed, replacing $\gamma$ by $-\gamma$ leaves the first term unchanged and negates both the numerator and denominator of the second. Furthermore, $\gamma \neq 0$ since $L \subseteq \mathbb{F}^*$, and $2$ is invertible since $|L| = 2^\kappa$ is invertible in $\mathbb{F}$.
+\end{remark}
+
+This is exactly the merged function from the previous section.
+
+\smallskip
+
+\begin{corollary}
+\label{cor:fold-degree}
+    Let $d$ be even. If $\deg(\hat{f}) < d$, then $\mathrm{Fold}(\hat{f}|_L, \alpha) \in \mathrm{RS}[\mathbb{F}, L^2, d/2]$ for every $\alpha \in \mathbb{F}$.
+\end{corollary}
+
+\begin{proof}
+    The claim follows by the definition of $\mathrm{Fold}(f, \alpha)(\gamma^2)$ and Proposition~\ref{prop:fold-noise-free}.
+\end{proof}
+
+\bigskip
+
+Fix a smooth domain $L$ with $|L| = 2^\kappa$, a degree bound $d = 2^\ell$, and a number of rounds $r \le \log d$. Given $f_0 := f : L \to \mathbb{F}$, the prover iteratively folds, producing a sequence of functions
+\[
+    f_0 : L \to \mathbb{F}, \quad f_1 : L^2 \to \mathbb{F}, \quad f_2 : L^4 \to \mathbb{F}, \quad \ldots, \quad f_r : L^{2^r} \to \mathbb{F}
+\]
+Each round halves both the domain and the degree bound.
+
+\newpage
+
+\begin{algorithm}[FRI Protocol]
+\label{alg:FRI}
+\textbf{Commit phase.} For $i = 0, 1, \ldots, r - 1$:
+\begin{enumerate}
+    \item $V$ samples $\alpha_i \in \mathbb{F}$ and sends it to $P$
+    \item $P$ computes $f_{i+1} := \mathrm{Fold}(f_i, \alpha_i)$ and sends $f_{i+1} : L^{2^{i+1}} \to \mathbb{F}$ to $V$
+\end{enumerate}
+
+\textbf{Query phase.} Repeat the following $t$ times independently:
+\begin{enumerate}
+    \item $V$ samples $\mu \in L$
+    \item $V$ checks for $i = 0, 1, \ldots, r - 1$:
+    \[
+        f_{i+1}\bigl(\mu^{2^{i+1}}\bigr) = \frac{f_i\bigl(\mu^{2^i}\bigr) + f_i\bigl(-\mu^{2^i}\bigr)}{2} + \alpha_i \cdot \frac{f_i\bigl(\mu^{2^i}\bigr) - f_i\bigl(-\mu^{2^i}\bigr)}{2\mu^{2^i}}
+    \]
+\end{enumerate}
+
+\textbf{Final check.} $V$ checks that $f_r \in \mathrm{RS}[\mathbb{F}, L^{2^r}, d/2^r]$
+\end{algorithm}
+
+\medskip
+
+\begin{remark}
+Algorithm~\ref{alg:FRI} yields the following complexity analysis:
+
+\medskip
+\textbf{Proof length.} The prover sends $f_1, \ldots, f_r$ of sizes $|L|/2, |L|/4, \ldots, |L|/2^r$, so the total length is \\
+$
+   \ell = \sum_{i=1}^{r} \frac{|L|}{2^i} < |L|
+$.
+This gives $\ell = O(|L|)$.
+
+\medskip
+\textbf{Query complexity.} Fix a repetition with randomness $\mu$. In round $i$, the points $\pm\mu^{2^i}$ are the two preimages of $\mu^{2^{i+1}}$ under squaring. The verifier queries both in $f_i$ and compares against $f_{i+1}(\mu^{2^{i+1}})$ which is in turn one of the two points queried in round $i+1$. The queries therefore trace a single path down the sequence of domains:
+\[
+    f_0(\mu), f_0(-\mu) \;\to\; f_1(\mu^2), f_1(-\mu^2) \;\to\; f_2(\mu^4), f_2(-\mu^4) \;\to\; \cdots \;\to\; f_r(\mu^{2^r})
+\]
+This makes $2r + 1$ queries per repetition. The final check reads all of $f_r$, which costs a further $|L|/2^r$ queries. Therefore $q = O(r + |L|/2^r)$, which is $O(\log d)$ under the parameters above.
+
+\medskip
+\textbf{Prover time.} Computing $f_{i+1} = \mathrm{Fold}(f_i, \alpha_i)$ takes $O(1)$ operations for each of $|L|/2^{i+1}$ points of the domain, so the total prover work is
+$
+    \mathrm{pt} = O\bigl(|L|/2 + |L|/4 + \cdots + |L|/2^r\bigr) = O(|L|)
+$.
+The prover does not need to evaluate any polynomial, since each fold is computed directly from the previous table.
+
+\medskip
+\textbf{Verifier time.} Each query is accompanied by $O(1)$ field operations, and the final degree check on $f_r$ takes time polynomial in its size $|L|/2^r$. Hence $\mathrm{vt} = O(r + |L|/2^r) = O(\log d)$ under the same parameters.
+\end{remark}
+
+\section{Analysis}
+
+\begin{theorem}
+\label{thm:FRI-test}
+    Algorithm~\ref{alg:FRI}, when given oracle access to a function $f : L \to \mathbb{F}$ and interacting with a prover, satisfies the following:
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Completeness.] If $f \in \mathrm{RS}[\mathbb{F}, L, d]$, then the honest proof is accepted with $\Pr[\text{Algorithm~\ref{alg:FRI} accepts}] = 1$
+        \item[\normalfont\bfseries\itshape Soundness.] If $f$ is $\delta$-far from $\mathrm{RS}[\mathbb{F}, L, d]$, then for every (possibly cheating) prover $\tilde{P}$,
+        \[
+            \Pr[\text{Algorithm~\ref{alg:FRI} rejects}] \;\geq\; 1 - \tfrac{2|L|}{|\mathbb{F}|} - \bigl(1 - \delta_{\mathrm{eff}}\bigr)^{t},
+            \qquad \delta_{\mathrm{eff}} := \min\{\delta,\, \tau,\, \delta^*(\rho)\}
+        \]
+    \end{description}
+\end{theorem}
+
+\bigskip
+
+\subsection{Completeness}
+
+We start by considering completeness of the protocol.
+
+\begin{proposition}
+\label{prop:FRI-completeness}
+    If $f \in \mathrm{RS}[\mathbb{F}, L, d]$, then the honest proof is accepted with $\Pr[\text{Algorithm~\ref{alg:FRI} accepts}] = 1$.
+\end{proposition}
+
+\begin{proof}
+    Suppose $f_0 \in \mathrm{RS}[\mathbb{F}, L, d]$, so $f_0 = \hat{f}_0|_L$ for some $\hat{f}_0$ with $\deg(\hat{f}_0) < d$.
+
+    Fix any choice of interaction randomness $\alpha_0, \ldots, \alpha_{r-1} \in \mathbb{F}$.
+
+    \medskip
+    Define for every $i = 1, \ldots, r$:
+    \[
+        \hat{f}_i := \mathrm{even}(\hat{f}_{i-1}) + \alpha_{i-1} \cdot \mathrm{odd}(\hat{f}_{i-1})
+    \]
+
+    We know that $\deg(\hat{f}_i) < d/2^i$ so $f_i := \hat{f}_i|_{L^{2^i}} \in \mathrm{RS}[\mathbb{F}, L^{2^i}, d/2^i]$.
+
+    \medskip
+    Furthermore $f_i = \mathrm{Fold}(f_{i-1}, \alpha_{i-1})$, applied to $\hat{f}_{i-1}$ over the smooth domain $L^{2^{i-1}}$.
+
+    Equivalently for every $\gamma \in L^{2^{i-1}}$:
+    \[
+        f_i(\gamma^2) = \frac{f_{i-1}(\gamma) + f_{i-1}(-\gamma)}{2} + \alpha_{i-1} \cdot \frac{f_{i-1}(\gamma) - f_{i-1}(-\gamma)}{2\gamma}
+    \]
+    Therefore, all of the  consistency checks pass by taking $\gamma = \mu^{2^{i-1}}$ in round $i$ for any $\mu \in L$.
+
+    \medskip
+    Finally $f_r \in \mathrm{RS}[\mathbb{F}, L^{2^r}, d/2^r]$ so the final degree check also passes.
+\end{proof}
+
+\smallskip
+
+\subsection{A Simple Attack}
+
+We proceed to build some intuition for soundness by considering a simple attack.
+
+\begin{proposition}
+\label{prop:FRI-lower-bound}
+    There exists a function $f_0 : L \to \mathbb{F}$ that is $\delta$-far from $\RS[\mathbb{F}, L, d]$ along with a prover strategy $\tilde{P}$ such that:
+    \[
+        \Pr[\text{Algorithm~\ref{alg:FRI} accepts}] \;\ge\; \max\Bigl\{\frac{1}{|\mathbb{F}|},\, (1-\delta)^t\Bigr\}
+    \]
+\end{proposition}
+
+\begin{proof}
+    Split $L = L_0 \cup L_1$ disjoint with $|L_0| = (1-\delta)|L|$ and $|L_1| = \delta|L|$.
+
+    Let $g$ be a linear function with no zeros on $L_1$.
+
+    Define:
+    \[
+        f_0(x) :=
+        \begin{cases}
+            0 & x \in L_0 \\
+            g(x) & x \in L_1
+        \end{cases}
+    \]
+
+    Note that $f_0$ is $\delta$-far from $\RS[\mathbb{F},L,d]$ since the zero codeword agrees with $f_0$ on exactly $|L_0|$ points, so $\delta(f_0,0)=\delta$. Conversely any nonzero codeword $p$ can agree with $f_0$ on fewer than $d$ points of $L_0$ and fewer than $d$ points of $L_1$. Thus
+    $
+        \delta(f_0,p)>1-2d/|L| = 1-2\rho\ge\delta.
+    $
+    Hence the zero codeword is closest and $\delta(f_0,\RS[\mathbb{F},L,d])=\delta$.
+
+    \medskip
+    Set $f_1=\cdots=f_r=0$, independently of the challenges. Then all checks after round $0$ pass. \\ The only potentially failing check is:
+    \[
+        0=\frac{f_0(\mu)+f_0(-\mu)}{2}
+        +\alpha_0\frac{f_0(\mu)-f_0(-\mu)}{2\mu}
+    \]
+
+    We have the following cases since $L_0$ and $L_1$ are each closed under negation:
+    \begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+    \item $\mu \in L_0$.\;
+          Then $f_0(\mu) = f_0(- \mu)$, so the check passes for every $\alpha_0$.
+
+    \item $\mu \in L_1$.\;
+        Then:
+        \[
+            \Fold(f_0,\alpha_0)(\mu^2)
+            =\frac{g(\mu)+g(-\mu)}{2}
+            +\alpha_0\frac{g(\mu)-g(-\mu)}{2\mu}
+            =c_0+\alpha_0 \cdot c_1
+        \]
+        This vanishes for $\alpha_0=-c_0/c_1$.
+\end{enumerate}
+
+    We obtain two lower bounds on the acceptance probability from this.
+    \begin{enumerate}[label=(\arabic*)]
+        \item If every repetition samples $\mu\in L_0$, all checks pass regardless of the challenges so:
+        \[
+            \Pr_{\vec{\mu}}\bigl[
+                \langle\tilde P,V^{f_0}(\vec\alpha,\vec\mu)\rangle=1
+            \bigr]\ge (1-\delta)^t
+        \]
+        \item For any fixed $\mu$ and $\alpha_1,\ldots,\alpha_{r-1}$, choosing $\alpha_0=-c_0/c_1$ makes the round-$0$ check pass for every repetition so:
+        \[
+            \Pr_{\alpha_0}\bigl[
+                \langle\tilde P,V^{f_0}(\vec\alpha,\vec\mu)\rangle=1
+            \bigr]\ge\tfrac{1}{|\mathbb F|}
+        \]
+    \end{enumerate}
+    Therefore, the acceptance probability is at least
+    $
+        \max\left\{(1-\delta)^t,\frac{1}{|\mathbb F|}\right\}.
+    $
+\end{proof}
+
+\begin{remark}
+    The zero function is not special. The same argument works after shifting all of the zeros to any low-degree polynomial, i.e.\ replacing $0$ on $L_0$ by $\hat{p}|_{L_0}$ and $f_1, \ldots, f_r$ by the corresponding folds of $\hat{p}$.
+\end{remark}
+
+\smallskip
+
+\subsection{Soundness}
+
+We proceed to formalize this intuition and consider the soundness of the protocol.
+
+\begin{theorem}
+\label{thm:FRI-soundness}
+    If $f_0 : L \to \mathbb{F}$ is $\delta$-far from $\RS[\mathbb{F}, L, d]$, then then for every (possibly cheating) prover $\tilde{P}$,
+        \[
+            \Pr[\text{Algorithm~\ref{alg:FRI} rejects}] \;\geq\; 1 - \tfrac{2|L|}{|\mathbb{F}|} - \bigl(1 - \delta_{\mathrm{eff}}\bigr)^{t},
+            \qquad \delta_{\mathrm{eff}} := \min\{\delta,\, \tau,\, \delta^*(\rho)\}
+        \]
+\end{theorem}
+
+\begin{remark}
+    Here, the term $\tau$ is the unique decoding radius and the term $\delta^*(\rho)$ is a universal constant depending only on the rate $\rho := d/|L|$.
+\end{remark}
+
+\subsubsection{Setup and Notation}
+
+Fix $f_0 = f : L \to \mathbb{F}$ and a (possibly cheating) prover $\tilde{P}$.
+
+Write for $i = 0, 1, \ldots, r$:
+\[
+    L_i := L^{2^i}, \qquad d_i := d/2^i, \qquad \mu_i := \mu^{2^i}, \qquad \RS_i := \RS[\mathbb F, L_i, d_i]
+\]
+
+The \emph{rate} $\rho := d/|L| = d_i/|L_i|$ and  \emph{unique decoding radius} $\tau := \frac{1 - \rho}{2}$ are the same in every round.
+
+\medskip
+
+\begin{lemma}
+\label{lem:rs-distance}
+    Distinct codewords of $\RS_i$ differ on at least a $(1-\rho)$ fraction of $L_i$.
+\end{lemma}
+
+\begin{proof}
+    Distinct polynomials of degree less than $d_i$ agree on fewer than $d_i$ points.
+\end{proof}
+
+\medskip
+
+\textbf{Distances.} Errors in $f_{i+1}$ at a point $\gamma^2$ can corrupt the fold at both square roots $\pm\gamma$, so it is convenient to measure distance on pairs $\{\gamma, -\gamma\}$ in the analysis of this protocol. \\ Define the \emph{coset distance} for $g, h : L_i \to \mathbb{F}$:
+
+\[
+    \Delta(g, h) := \frac{\bigl\lvert \{a \in L_i : g(a) \neq h(a) \text{ or } g(-a) \neq h(-a)\} \bigr\rvert}{|L_i|},
+    \qquad
+    \Delta(g, \RS_i) := \min_{p \in \RS_i} \Delta(g, p)
+\]
+
+Clearly $\Delta(g, \RS_i) \ge \delta(g, \RS_i)$.
+
+\medskip
+
+\textbf{The Prover.} The prover $\tilde{P}$ is specified by functions $f_i : L_i \to \mathbb{F}$ for $i = 1, \ldots, r$, where $f_i$ depends on $\alpha_0, \ldots, \alpha_{i-1}$. We define $\delta_i := \Delta(f_i, \RS_i)$ to denote the coset distance between the supplied function $f_i$ and the nearest codeword in $\RS_i$. Furthermore, we define the following failure event to indicate when the consistency check does not pass:
+\[
+    \Fail_i := \bigl\{b \in L_i : f_i(b) \neq \Fold(f_{i-1}, \alpha_{i-1})(b)\bigr\} \quad \text{ for }i \ge 1
+\]
+
+\medskip
+
+\textbf{The Nearest Codeword.} Let polynomial $\hat{f}_i$ of degree less than $d_i$ be the nearest codeword to $f_i$, i.e. $\Delta(f_i, \hat{f}_i|_{L_i}) = \delta_i$. Note that the nearest codeword is unique if $\delta_i < \tau$, i.e. coset distance is less than the unique decoding radius. We define the error set from the nearest codeword as follows:
+\[
+    \Err_i := \bigl\{a \in L_i : f_i(a) \neq \hat{f}_i(a) \text{ or } f_i(-a) \neq \hat{f}_i(-a)\bigr\}
+\]
+It follows that $|\Err_i| = \delta_i |L_i|$.
+
+\subsubsection{Distortion}
+
+Recall that the verifier challenge $\alpha_i$ is sampled \emph{after} $f_i$ is fixed. We show that folding with a random challenge cannot bring a function substantially closer to the code except with small probability.
+
+For $f : L_i \to \mathbb{F}$ and $\theta \in (0,1)$, define the set of \emph{bad challenges}:
+\[
+    \Drop(f, \theta) := \bigl\{\alpha \in \mathbb{F} : \delta(\Fold(f, \alpha), \RS_{i+1}) < \theta\bigr\}
+\]
+
+\smallskip
+\begin{theorem}[Distortion]
+\label{thm:distortion}
+    Let $f : L_i \to \mathbb{F}$. Write $\delta := \Delta(f, \RS_i)$ and $\delta^*(\rho) := (1 - 5\rho)/4$.
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Near the code.] If $\delta < \tau$ then $\Pr_\alpha\bigl[\alpha \in \Drop(f, \delta)\bigr] \le |L_i|/|\mathbb{F}|$.
+        \item[\normalfont\bfseries\itshape Far from the code.] If $\delta \ge \tau$ then $\Pr_\alpha\bigl[\alpha \in \Drop(f, \delta^*(\rho))\bigr] \le |L_i|/|\mathbb{F}|$.
+    \end{description}
+\end{theorem}
+
+\smallskip
+\begin{remark}
+    We cite this result without proof for now. It reduces to a statement about random linear combinations of two vectors and a subspace. Set the following:
+    \[
+        v_1(a^2) := \frac{f(a) + f(-a)}{2}, \qquad v_2(a^2) := \frac{f(a) - f(-a)}{2a}
+    \]
+    so that $\Fold(f, \alpha) = v_1 + \alpha v_2$. Then $\Delta(f, \RS_i) \ge \delta$ implies that the pair $(v_1, v_2)$ is $\delta$-far from pairs of codewords in $\RS_{i+1}$, and the random linear combination preserves this distance with high probability.
+\end{remark}
+
+\medskip
+
+Hence the probability that some distortion occurs in the protocol is the probability of the event:
+\[ \mathsf{Distort} := \bigl\{\exists\, i < r : \alpha_i \in \Drop(f_i, \theta_i)\bigr\}\]
+
+\smallskip
+\begin{corollary}
+\label{cor:no-distortion}
+    $\Pr\bigl[\mathsf{Distort}] \le 2|L|/|\mathbb{F}|$.
+\end{corollary}
+
+\begin{proof}
+    Observe that $f_i$ is determined by $\alpha_0, \ldots, \alpha_{i-1}$ so the challenge $\alpha_i$ is independent of $f_i$.
+
+    Recall that $\Pr[\alpha_i \in \Drop(f_i, \theta_i)] \le |L_i|/|\mathbb{F}|$ (Theorem~\ref{thm:distortion}). A union bound gives:
+    \[
+        Pr\bigl[\mathsf{Distort}\bigr] = Pr\bigl[\exists\, i < r : \alpha_i \in \Drop(f_i, \theta_i)\bigr] \le \sum_{i=0}^{r-1} \frac{|L_i|}{ |\mathbb{F}|} = \sum_{i=0}^{r-1} \frac{|L|}{2^i \, |\mathbb{F}|} \le \frac{2|L|}{|\mathbb{F}|} \qedhere
+    \]
+\end{proof}
+
+We say the challenges $\alpha_0, \ldots, \alpha_{r-1}$ are \emph{distortion-free} if no distortion occurs.
+
+We assume distortion-free challenges for the remainder of the analysis.
+
+\subsubsection{Propagation of Errors}
+
+We relate errors in an oracle to errors in the fold of the oracle.
+
+\begin{lemma}
+\label{lem:agree}
+    If $\delta_j < \tau$ then $\Fold(f_j, \alpha_j)$ and $\Fold(\hat{f}_j, \alpha_j)$ disagree only on the set $\{a^2 : a \in \Err_j\}$. Moreover $|\{a^2 : a \in \Err_j\}| = \delta_j |L_{j+1}|$.
+\end{lemma}
+
+\begin{proof}
+    If $a \notin \Err_j$ then $f_j(\pm a) = \hat{f}_j(\pm a)$, so the two folds agree at $a^2$ by definition. \\ Since squaring is $2$-to-$1$:
+    \[
+        \bigl\lvert \{a^2 : a \in \Err_j\} \bigr\rvert = \frac{|\Err_j|}{2} = \frac{\delta_j |L_j|}{2} = \delta_j |L_{j+1}| \qedhere
+    \]
+\end{proof}
+
+Furthermore, an error at the query point in round $s$ is always caught, provided the nearest codewords from round $s$ onward are consistent under folding.
+
+\begin{lemma}
+\label{lem:propagation}
+    Assume distortion-free challenges. Fix $s \in \{0, \ldots, r\}$ such that for every $j \in \{s, \ldots, r-1\}$, we have that $\delta_j < \tau$ and $\Fold(\hat{f}_j, \alpha_j) = \hat{f}_{j+1}$.
+    If $\mu_s \in \Err_s$ then the verifier rejects.
+\end{lemma}
+
+\begin{proof}
+    Assume $\Err_r = \emptyset$ since otherwise the final check always rejects.
+
+    Let $j \in \{s, \ldots, r\}$ be the largest index with $\mu_j \in \Err_j$. This exists since $\mu_s \in \Err_s$ and $\Err_r = \emptyset$.
+
+    \medskip
+    By maximality $\mu_{j+1} \notin \Err_{j+1}$ so the consistency check at round $j+1$ asserts:
+    \[
+        f_{j+1}(\mu_{j+1}) = \hat{f}_{j+1}(\mu_{j+1}) = \Fold(\hat{f}_j, \alpha_j)(\mu_{j+1})
+    \]
+    We claim that $\Fold(f_j, \alpha_j)(\mu_{j+1}) \neq \Fold(\hat{f}_j, \alpha_j)(\mu_{j+1})$. Suppose not. We know the two folds can disagree only on $\{a^2 : a \in \Err_j\}$ which contains $\mu_{j+1} = \mu_j^2$ since $\mu_j \in \Err_j$. Now, as the folds agree at $\mu_{j+1}$, they disagree on fewer than $\delta_j |L_{j+1}|$ points so:
+    \[
+        \delta\bigl(\Fold(f_j, \alpha_j), \Fold(\hat f_j, \alpha_j)) = \delta\bigl(\Fold(f_j, \alpha_j), \RS_{j+1}\bigr) < \delta_j
+    \]
+    i.e.\ $\alpha_j \in \Drop(f_j, \delta_j)$, contradicting that the challenges are distortion-free.
+
+    \medskip
+    Hence $f_{j+1}(\mu_{j+1}) \neq \Fold(f_j, \alpha_j)(\mu_{j+1})$, so the round-$j$ check fails.
+\end{proof}
+
+\subsubsection{The Consistent Case}
+
+We begin by considering a prover whose oracles are all close to the code and whose nearest codewords are consistent under folding.
+
+\begin{lemma}
+\label{lem:easy}
+    Assume distortion-free challenges. Assume that for every $j < r$, we have that $\delta_j < \tau$ and $\Fold(\hat{f}_j, \alpha_j) = \hat{f}_{j+1}$.
+    Then: \[\Pr_\mu[\text{reject}] \ge \delta_0 \ge \delta\]
+\end{lemma}
+
+\begin{proof}
+    By Lemma~\ref{lem:propagation} with $s = 0$ the verifier rejects whenever $\mu \in \Err_0$. \\ Since $\mu$ is uniform:
+    \[
+        \Pr_\mu[\text{reject}] \ge \frac{|\Err_0|}{|L|} = \delta_0
+    \]
+    Hence $\delta_0 = \Delta(f, \RS_0) \ge \delta(f, \RS_0) \ge \delta$.
+\end{proof}
+
+\subsubsection{The Jumping Case}
+
+It remains to handle provers that violate the assumptions of the previous analysis.
+
+We call a round $i \in \{0, \ldots, r-1\}$ \emph{bad} if either:
+\begin{enumerate}[label=(\arabic*)]
+    \item $\delta_i \ge \tau$, i.e. the oracle is far from any codeword, or
+    \item $\delta_i, \delta_{i+1} < \tau$ and $\Fold(\hat{f}_i, \alpha_i) \neq \hat{f}_{i+1}$, i.e. the codewords are inconsistent
+\end{enumerate}
+
+Note that if no round is bad then the hypotheses of the previous analysis hold.
+
+\begin{lemma}
+\label{lem:hard}
+    Assume distortion-free challenges. Assume that some round is bad. Then:
+    \[
+        \Pr_\mu[\text{reject}] \ge \min\{\tau, \delta^*(\rho)\}
+    \]
+\end{lemma}
+
+\begin{proof}
+    Let $i$ be the \emph{largest} bad round. By maximality $\delta_{i+1} < \tau$ (using $\delta_r = 0$ if $i+1 = r$), so $\hat{f}_{i+1}$ and $\Err_{i+1}$ are defined, and every round $j \in \{i+1, \ldots, r-1\}$ satisfies the consistent case with $s = i+1$.
+
+    \medskip
+   Outside $\Err_{i+1}$ we have $f_{i+1} = \hat{f}_{i+1}$, and outside
+$\Fail_{i+1}$ we have $f_{i+1} = \Fold(f_i, \alpha_i)$. \\Hence outside
+$\Fail_{i+1} \cup \Err_{i+1}$, both equalities hold, so:
+\[
+  \hat{f}_{i+1} = \Fold(f_i, \alpha_i)
+\]
+Thus, the set of points on which these two functions disagree is contained in
+$\Fail_{i+1} \cup \Err_{i+1}$, giving:
+\[
+  \delta\bigl(\hat{f}_{i+1},\, \Fold(f_i, \alpha_i)\bigr)
+  \le \frac{\abs{\Fail_{i+1} \cup \Err_{i+1}}}{\abs{L_{i+1}}}
+\]
+    We lower bound the left-hand side according to which condition makes round $i$ bad.
+     \begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=6pt]
+        \item[\normalfont\itshape Case 1.] Since $\delta_i \ge \tau$ we have $\theta_i = \delta^*(\rho)$. As $\alpha_i \notin \Drop(f_i, \delta^*(\rho))$, the function $\Fold(f_i, \alpha_i)$ is $\delta^*(\rho)$-far from $\RS_{i+1}$ and in particular from $\hat{f}_{i+1} \in \RS_{i+1}$.
+        \item[\normalfont\itshape Case 2.] Here $\Fold(\hat{f}_i, \alpha_i) \neq \hat{f}_{i+1}$ are codewords of $\RS_{i+1}$. \\ Being distinct they differ on at least a $(1-\rho)$ fraction of $L_{i+1}$ so:
+        \begin{align*}
+        1 - \rho
+        &\le \underbrace{\delta\bigl(\Fold(\hat{f}_i, \alpha_i),\, \hat{f}_{i+1}\bigr)}_{\text{distinct codewords}} \\
+        &\le \underbrace{\delta\bigl(\Fold(\hat{f}_i, \alpha_i),\, \Fold(f_i, \alpha_i)\bigr)
+            + \delta\bigl(\Fold(f_i, \alpha_i),\, \hat{f}_{i+1}\bigr)}_{\text{by triangle inequality}} \\
+        &\le \underbrace{\delta_i
+            + \delta\bigl(\Fold(f_i, \alpha_i),\, \hat{f}_{i+1}\bigr)}_{\text{by Lemma~\ref{lem:agree}}} \\
+        &< \underbrace{\tau
+            + \delta\bigl(\Fold(f_i, \alpha_i),\, \hat{f}_{i+1}\bigr)}_{\text{since $\delta_i < \tau$}}
+    \end{align*}
+    Rearranging and using $\tau = \frac{1-\rho}{2}$ gives:
+    \[
+        \delta\bigl(\hat{f}_{i+1},\, \Fold(f_i, \alpha_i)\bigr)
+        > 1 - \rho - \tau = \tau
+    \]
+    \end{enumerate}
+    Therefore taking both cases together gives:
+    \[\frac{\abs{\Fail_{i+1} \cup \Err_{i+1}}}{|L_{i+1}|} \ge \min\{\tau, \delta^*(\rho)\}\]
+
+    \medskip
+    We can now bound the rejection probability from below. If $\mu_{i+1} \in \Fail_{i+1}$ then the round-$i$ check fails. If $\mu_{i+1} \in \Err_{i+1}$ then the verifier rejects by Lemma~\ref{lem:propagation} with $s = i+1$. Hence:
+    \[
+        \Pr_\mu[\text{reject}] \ge \frac{\abs{\Fail_{i+1} \cup \Err_{i+1}}}{|L_{i+1}|} \ge \min\{\tau, \delta^*(\rho)\}
+    \]
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:FRI-soundness}]
+    Let $\delta_{\mathrm{eff}} := \min\{\delta, \tau, \delta^*(\rho)\}$.
+
+    \smallskip
+    We pick \emph{distortion-free} challenges $\alpha_0, \dots, \alpha_r$ with probability at least $1 - 2|L|/|\mathbb{F}|$. \\ The oracles $f_1, \ldots, f_r$ are then fixed so it suffices to bound the rejection probability over $\mu$.
+
+    \smallskip
+    \textit{One repetition.} If $f_r \notin \RS_r$ then the final check rejects. Otherwise we are in the consistent case or the jumping case. Both cases give $\Pr_\mu[\text{reject}] \ge \delta_{\mathrm{eff}}$.
+
+    \smallskip
+    \textit{Amplification.} The $t$ repetitions use independent uniform samples $\mu_1, \ldots, \mu_t \in L$ so:
+    \[
+        \Pr\bigl[\langle \tilde{P}, V^f \rangle = 1\bigr] \le (1 - \delta_{\mathrm{eff}})^t
+    \]
+    Ultimately the verifier accepts either because the challenges are not distortion-free or because all $t$ repetitions accept despite distortion-free challenges. Hence:
+    \[
+        \Pr[\text{accept}] \le \tfrac{2|L|}{|\mathbb{F}|} + (1-\delta_{\mathrm{eff}})^t \qedhere
+    \]
+\end{proof}
+
+\section{The Distortion Theorem}
+
+We now justify the \emph{distortion theorem} used in the soundness analysis above.
+
+\smallskip
+
+\begin{theorem}
+    Let $f : L_i \to \mathbb{F}$. Write $\delta := \Delta(f, \RS_i)$ and $\delta^*(\rho) := (1 - 5\rho)/4$.
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Near the code.] If $\delta < \tau$ then $\Pr_\alpha\bigl[\alpha \in \Drop(f, \delta)\bigr] \le |L_i|/|\mathbb{F}|$.
+        \item[\normalfont\bfseries\itshape Far from the code.] If $\delta \ge \tau$ then $\Pr_\alpha\bigl[\alpha \in \Drop(f, \delta^*(\rho))\bigr] \le |L_i|/|\mathbb{F}|$.
+    \end{description}
+\end{theorem}
+
+Throughout fix $i$ and $f : L_i \to \mathbb{F}$. Write $S := \RS_{i+1}$ and $n := |L_{i+1}| = |L_i|/2$ and $\delta_f := \Delta(f, \RS_i)$. Recall that $S$ is a linear code and that distinct codewords of $S$ differ on at least a $(1-\rho)$ fraction of $L_{i+1}$. Distances on $L_{i+1}$ are measured by the relative hamming distance $\delta(\cdot,\cdot)$, and distances on $L_i$ are measured by the coset distance $\Delta(\cdot,\cdot)$.
+
+\medskip
+
+\textbf{Columns.} Squaring is $2$-to-$1$ from $L_i$ onto $L_{i+1}$, so every $b \in L_{i+1}$ has exactly two square roots $\pm a$ in $L_i$. We call $b$ a \emph{column} and say that a function $g : L_i \to \mathbb{F}$ \emph{carries} the two values $g(a), g(-a)$ at $b$. We can equivalently define coset distance by considering columns instead of points since functions $g, h : L_i \to \mathbb{F}$ \emph{differ at} $b$ if $g(a) \ne h(a)$ or $g(-a) \ne h(-a)$:
+\[
+    \Delta(g,h) = \frac{\bigl\lvert \{b \in L_{i+1} : g, h \text{ differ at } b\} \bigr\rvert}{n}
+\]
+
+\medskip
+
+\textbf{Rows.} Define $v_1, v_2 : L_{i+1} \to \mathbb{F}$ given by:
+\[
+    v_1(a^2) := \frac{f(a) + f(-a)}{2}, \qquad
+    v_2(a^2) := \frac{f(a) - f(-a)}{2a}
+\]
+Both are well-defined, since replacing $a$ by $-a$ leaves them unchanged. We call these the \emph{rows} of $f$ and they correspond to the even and odd parts of $f$. Note that $f(\pm a) = v_1(a^2) \pm a\, v_2(a^2)$, so the values carried by $f$ at a column $b$ and the pair $(v_1(b), v_2(b))$ determine each other. Hence:
+\begin{enumerate}[label=(\arabic*)]
+    \item $\Fold(f,\alpha) = v_1 + \alpha v_2$, i.e.\ the fold at $b$ depends only on the column $b$
+    \item Taking rows is linear in $f$. Hence $f$ and $g$ differ at $b$ if and only if the pair of differences of their rows at $b$ is not zero.
+\end{enumerate}
+
+\medskip
+
+The following argument splits according to the value of $\delta_f$.
+
+\smallskip
+\textbf{Near the code} ($\delta_f < \tau$). Here $f$ differs from the unique nearest codeword $\hat f$ on a small error set $E$ of \emph{columns}. Folding $\hat f$ always gives a codeword, so the fold of $f$ can get closer to $S$ only if the errors \emph{cancel}. Each column of $E$ cancels for at most one $\alpha$ so at most $|E|$ challenges are bad.
+
+\smallskip
+\textbf{Far from the code} ($\delta_f \ge \tau$). There is no unique nearest codeword to lean on. Instead we show that one of the rows $v_1, v_2$ is far from $S$, and that a random combination of both stays far from $S$.
+
+\subsection{Near the code}
+
+Assume $0 < \delta_f < \tau$ (since if $\delta_f = 0$ then $\Drop(f,\delta_f) = \emptyset$).
+
+Let $\hat f \in \RS_i$ be the nearest codeword. \\ Let $E \subseteq L_{i+1}$ be the set of columns at which $f$ and $\hat f$ differ, so that $|E| = \delta_f \cdot n$.
+
+Let $\hat v_1, \hat v_2$ be the rows of $\hat f$ and set $e_k := v_k - \hat v_k$ for $k = 1,2$.
+\[
+    (e_1(b), e_2(b)) \ne (0,0) \iff b \in E
+\]
+
+We know that $\Fold(\hat f, \alpha) \in S$. Hence $\Fold(f,\alpha) = \Fold(\hat f,\alpha) + (e_1 + \alpha e_2)$ so:
+\[
+\delta(\Fold(f,\alpha), S) = \delta(e_1 + \alpha e_2,\, S)
+\]
+Moreover the support of $e_1 + \alpha e_2$ lies in $E$.
+
+The fold can therefore only get closer to $S$ if the errors on $E$ cancel.
+
+\begin{lemma}
+\label{lem:cancellation}
+    If $\alpha \in \Drop(f,\delta_f)$, then $e_1(b) + \alpha e_2(b) = 0$ for some $b \in E$.
+\end{lemma}
+
+\begin{proof}
+    Write $w := e_1 + \alpha e_2$, so that $\Fold(f,\alpha) = \Fold(\hat f,\alpha) + w$ and $\mathrm{supp}(w) \subseteq E$.
+
+    \medskip
+    $S$ is a subspace and $\Fold(\hat f,\alpha) \in S$, so the term does not change the distance to $S$ so:
+    \[\delta(\Fold(f,\alpha), S) = \delta(w, S)\] Hence $\alpha \in \Drop(f,\delta_f)$ gives some $c \in S$ with
+    $
+        |\mathrm{supp}(w - c)| < \delta_f \cdot n
+    $.
+
+    \smallskip
+    Since at every column where $c \ne 0$, either $w \ne 0$ or $w \ne c$, we have:
+    \[\mathrm{supp}(c) \subseteq \mathrm{supp}(w) \cup \mathrm{supp}(w - c)\] So:
+    \[
+        \mathrm{wt}(c) \le |\mathrm{supp}(w)| + |\mathrm{supp}(w-c)| < |E| + \delta_f \cdot n = 2 \cdot \delta_f \cdot n < (1-\rho) \cdot n,
+    \]
+    using $|E| = \delta_f \cdot n$ and $\delta_f < \tau = (1-\rho)/2$.
+
+    \smallskip
+    We know nonzero codewords of $S$ have weight at least $(1-\rho) \cdot n$ so $c = 0$.
+
+    \smallskip
+    With $c = 0$, we have $|\mathrm{supp}(w)| < \delta_f \cdot n = |E|$, so the support misses some column $b \in E$, i.e.\ $e_1(b) + \alpha e_2(b) = 0$.
+\end{proof}
+
+\begin{proof}[Proof of the near case]
+For each $b \in E$ the pair $(e_1(b), e_2(b))$ is nonzero, so at most one $\alpha$ solves
+$e_1(b) + \alpha e_2(b) = 0$. By Lemma~\ref{lem:cancellation} and taking a union bound over $E$:
+\[
+    \Pr_\alpha\bigl[\alpha \in \Drop(f,\delta_f)\bigr]
+    \le \frac{|E|}{|\mathbb{F}|} \le \frac{n}{|\mathbb{F}|} \le \frac{|L_i|}{|\mathbb{F}|}.
+\]
+\end{proof}
+
+\subsection{Far from the code}
+
+\begin{lemma}
+\label{lem:far-row}
+    $\max\{\delta(v_1, S),\, \delta(v_2, S)\} \ge \delta_f / 2$, i.e. a far row remains far.
+\end{lemma}
+
+\begin{proof}
+    Let $\hat v_1, \hat v_2 \in S$ be the codewords nearest to $v_1, v_2$.
+
+    Let $B \subseteq L_{i+1}$ be the columns where $v_1 \ne \hat v_1$ or $v_2 \ne \hat v_2$. Then
+    $|B| \le 2 \cdot \max\{\delta(v_1,S),\delta(v_2,S)\} \cdot n$.
+
+    Set $\hat p(x) := \hat v_1(x^2) + x\,\hat v_2(x^2)$ so $\hat p \in \RS_i$. Now $f$ and $\hat p$ only differ at columns of $B$.
+
+    Hence
+    $
+        \delta_f \le \Delta(f, \hat p) \le |B|/n
+    $.
+\end{proof}
+
+\smallskip
+\begin{lemma}
+\label{lem:half-distance}
+    Fix $x_1, \ldots, x_m \in \mathbb{F}^n$. Let $S \subseteq \mathbb{F}^n$ be a subspace. If $\delta(x_i, S) \ge \delta$ for some $i$, then:
+    \[
+        \Pr_{\alpha_1, \ldots, \alpha_m}\bigl[\delta(\alpha_1 x_1 + \cdots + \alpha_m x_m,\, S) < \delta/2\bigr] \le \frac{1}{|\mathbb{F}|}
+    \]
+\end{lemma}
+
+\begin{proof}
+    Assume $i = 1$. Fix $\alpha_2, \ldots, \alpha_m$. Let $y := \alpha_2 x_2 + \cdots + \alpha_m x_m$. \\
+    Call a value $\alpha_1$ \emph{bad} if $\delta(\alpha_1 x_1 + y,\, S) < \delta/2$.
+    We show there is at most one bad $\alpha_1$.
+
+    Suppose $\alpha_1 \ne \alpha_1'$ both bad with $\delta(\alpha_1 x_1 + y, w) < \delta/2$ and $\delta(\alpha_1' x_1 + y, w') < \delta/2$ for witnesses $w, w' \in S$. Then:
+    \[
+        \delta(x_1, S) = \delta\bigl((\alpha_1 - \alpha_1')x_1, S\bigr)
+        \le \delta\bigl((\alpha_1 x_1 + y) - (\alpha_1' x_1 + y),\, w - w'\bigr)
+        < \delta
+    \]
+    This contradicts the assumption, so at most one $\alpha_1$ is bad.
+\end{proof}
+
+\begin{lemma}
+\label{lem:distance-preservation}
+    Fix $x_1, \ldots, x_m \in \mathbb{F}^n$. Let $S \subseteq \mathbb{F}^n$ be a linear code. Let $\delta < \delta(S)/4$. \\
+    If $\delta(x_i, S) \ge \delta$ for some $i$, then:
+    \[
+        \Pr_{\alpha_1, \ldots, \alpha_m}\bigl[\delta(\alpha_1 x_1 + \cdots + \alpha_m x_m,\, S) < \delta\bigr] \le \frac{\max\{1,\, 2\delta n\}}{|\mathbb{F}|}
+    \]
+\end{lemma}
+
+\begin{proof}
+    Assume $i = 1$. Fix $\alpha_2, \ldots, \alpha_m$. Let $y := \alpha_2 x_2 + \cdots + \alpha_m x_m$.
+
+Call a value $\alpha_1$ \emph{bad} if $\delta(\alpha_1 x_1 + y,\, S) < \delta$, i.e.\ there is some $w \in S$ with $\delta(\alpha_1 x_1 + y,\, w) < \delta$. \\
+We proceed to show there are fewer than $2\delta n$ bad values.
+
+    \smallskip
+    If $\delta(x_1, S) \ge 2\delta$ we are done by the above analysis, so assume $\delta(x_1, S) < 2\delta$.
+
+    \smallskip
+    Since $4\delta < \delta(S)$, there is a unique codeword $\hat x_1$ within distance $2\delta$ of $x_1$. \\ Let $E$ be the positions where $x_1 \ne \hat x_1$, i.e. $E := \{j : x_1[j] \ne \hat x_1[j]\}$, so $\delta n \le |E| < 2\delta n$.
+
+    Let $\alpha_1$ be bad with witness $w \in S$. Then $w$ differs from $\alpha_1 x_1 + y$ in fewer than $\delta n$ positions. Further $|E| \ge \delta n$ so $w$ must agree with $\alpha_1 x_1 + y$ at some position of $E$.
+
+    \smallskip
+    For each bad $\alpha_1$, fix a witness $w_{\alpha_1}$ and such a position $j(\alpha_1) \in E$.
+
+\medskip
+We claim $\alpha_1 \mapsto j(\alpha_1)$ is injective. Suppose $\alpha_1 \ne \alpha_1'$ are bad with $j(\alpha_1) = j(\alpha_1') = j$.
+
+Then write $w = w_{\alpha_1}$, $w' = w_{\alpha_1'}$, $c = \alpha_1 - \alpha_1' \ne 0$, $u := (w - w')/c \in S$.
+
+Observe that  $\alpha_1 x_1 + y - \alpha_1' x_1 + y = (\alpha_1 - \alpha_1')x_1 = c\,x_1$. Moreover $w - w'$ differs from $c\,x_1$ in fewer than $2\delta n$ positions, so $u$ is within $2\delta$ of $x_1$. By uniqueness, $u = \hat x_1$. Both witnesses agree with their combinations at $j$, so:
+\[
+    u[j] = \frac{(\alpha_1 x_1[j] + y[j]) - (\alpha_1' x_1[j] + y[j])}{c} = x_1[j],
+\]
+which gives $\hat x_1[j] = x_1[j]$. This contradicts $j \in E$.
+
+\medskip
+By injectivity, at most $|E| < 2\delta n$ values of $\alpha_1$ are bad. Combining both cases gives:
+\[
+    \Pr_{\alpha_1}\bigl[\delta(\alpha_1 x_1 + y, S) < \delta\bigr] \le \frac{\max\{1, 2\delta n\}}{|\mathbb{F}|}
+\]
+\end{proof}
+
+\begin{proof}[Proof of the far case]
+Suppose $\delta_f \ge \tau$. Let $\delta^* = \tfrac{1-5\rho}{4}$. Further note that: \[\delta^* = \tfrac{1-\rho}{4} - \rho < \tfrac{1-\rho}{4} = \tfrac{\tau}{2}\]
+
+By Lemma~\ref{lem:far-row}, there exists some row $v_j$ such that:
+\[
+    \delta(v_j, S) \ge \tfrac{\delta_f}{2} \ge \tfrac{\tau}{2} > \delta^*
+\]
+
+Distinct codewords of $S = \RS_{i+1}$ differ on at least a $(1-\rho)$ fraction of $L_{i+1}$, and $\delta^* < (1-\rho)/4$. \\ Thus Lemma~\ref{lem:distance-preservation} applies to $v_1, v_2$ with distance parameter $\delta^*$ giving:
+\[
+    \Pr_{\alpha_1,\alpha_2}\bigl[\delta(\alpha_1 v_1 + \alpha_2 v_2,\, S) < \delta^*\bigr] \le \frac{\max\{1,\, 2\delta^* n\}}{|\mathbb{F}|}
+\]
+
+Moreover $S$ is a subspace so for $\alpha_1 \ne 0$:
+\[
+    \delta(\alpha_1 v_1 + \alpha_2 v_2,\, S) = \delta\bigl(v_1 + \tfrac{\alpha_2}{\alpha_1} v_2,\, S\bigr) = \delta\bigl(\Fold(f, \tfrac{\alpha_2}{\alpha_1}),\, S\bigr)
+\]
+So if $\alpha := \alpha_2/\alpha_1 \in \Drop(f, \delta^*)$, the pair $(\alpha_1, \alpha_2)$ lies in the event above. \\
+Each $\alpha \in \Drop(f,\delta^*)$ arises from $|\mathbb{F}|-1$ such pairs, one for each choice of $\alpha_1 \ne 0$. \\
+Therefore:
+\[
+    (|\mathbb{F}|-1)\cdot \bigl|\Drop(f,\delta^*)\bigr| \le |\mathbb{F}| \cdot \max\{1, 2\delta^* n\}
+\]
+Finally dividing by $|\mathbb{F}|(|\mathbb{F}|-1)$, and using $\delta^* < 1/4$ (so $\max\{1, 2\delta^* n\} \le n$ as $n \ge 1$) and $|\mathbb{F}| \ge 2$ (so $|\mathbb{F}|-1 \ge |\mathbb{F}|/2$) gives:
+\[
+    \Pr_\alpha\bigl[\alpha \in \Drop(f,\delta^*)\bigr]
+    \le \frac{\max\{1, 2\delta^* n\}}{|\mathbb{F}|-1}
+    \le \frac{n}{|\mathbb{F}|-1}
+    \le \frac{2n}{|\mathbb{F}|} = \frac{|L_i|}{|\mathbb{F}|}. \qedhere
+\]
+\end{proof}
+
+\bibliographystyle{alpha}
+\bibliography{references}
+
+\end{document}

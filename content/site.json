@@ -3,6 +3,7 @@
   "notes": [
     { "slug": "linearity-testing", "date": "05.2026" },
     { "slug": "low-degree-testing", "date": "06.2026", "builds_on": ["linearity-testing"] },
-    { "slug": "interactive-proofs", "date": "08.2026", "builds_on": ["low-degree-testing"] }
+    { "slug": "interactive-proofs", "date": "08.2026", "builds_on": ["low-degree-testing"] },
+    { "slug": "fri", "date": "12.2026", "builds_on": ["low-degree-testing"] }
   ]
 }
