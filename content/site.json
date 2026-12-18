@@ -1,23 +1,8 @@
 {
   "title": "Expositions",
-  "description": "Notes on property testing and probabilistic proofs, written to be read start to finish.",
   "notes": [
-    {
-      "slug": "linearity-testing",
-      "summary": "The Blum–Luby–Rubinfeld test: three queries suffice to tell homomorphisms from functions far from every homomorphism.",
-      "tags": ["property testing"]
-    },
-    {
-      "slug": "low-degree-testing",
-      "summary": "The Rubinfeld–Sudan test for univariate and multivariate polynomials, via a local characterization on arithmetic progressions.",
-      "tags": ["property testing", "coding theory"],
-      "builds_on": ["linearity-testing"]
-    },
-    {
-      "slug": "interactive-proofs",
-      "summary": "From graph non-isomorphism to IP = PSPACE: public coins, sumcheck, Shamir's protocol, and the GKR protocol for delegation.",
-      "tags": ["complexity", "probabilistic proofs"],
-      "builds_on": ["low-degree-testing"]
-    }
+    { "slug": "linearity-testing", "date": "05.2026" },
+    { "slug": "low-degree-testing", "date": "06.2026", "builds_on": ["linearity-testing"] },
+    { "slug": "interactive-proofs", "date": "08.2026", "builds_on": ["low-degree-testing"] }
   ]
 }

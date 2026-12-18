@@ -346,11 +346,13 @@ function buildIndex(site) {
   const items = site.notes.map((n) => {
     const deps = (n.builds_on ?? []).map((s) => site.bySlug[s]).filter(Boolean)
       .map((d) => `<a href="${d.slug}/">${esc(d.title)}</a>`).join(', ');
-    const tags = (n.tags ?? []).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
     return `
       <li class="card">
-        <a class="card-title" href="${n.slug}/">${esc(n.title)}</a>
-        <div class="card-meta">${tags}${deps ? `<span class="deps">Builds on ${deps}</span>` : ''}</div>
+        <div class="card-row">
+          <a class="card-title" href="${n.slug}/">${esc(n.title)}</a>
+          ${n.date ? `<time class="card-date">${esc(n.date)}</time>` : ''}
+        </div>
+        ${deps ? `<div class="card-meta"><span class="deps">Builds on ${deps}</span></div>` : ''}
       </li>`;
   }).join('');
 

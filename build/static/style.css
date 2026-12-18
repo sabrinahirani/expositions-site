@@ -347,14 +347,16 @@ ol.bib li { display: grid; grid-template-columns: 4.8rem 1fr; gap: 0.6rem; margi
 .lede { color: var(--muted); font-size: 1.1rem; margin-bottom: 3rem; max-width: 34rem; }
 .index-main h1 { margin-bottom: 2.5rem; }
 .cards { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--rule); }
-.card { position: relative; padding: 1.4rem 0; border-bottom: 1px solid var(--rule); }
-.card-title { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.015em; color: var(--text); }
+.card { position: relative; padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
+.card-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.card-title { font-size: 1.05rem; font-weight: 400; color: var(--text); }
+.card-date { flex: none; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .card-title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .card-title:hover { color: var(--accent); }
 .card-summary { margin: 0.35rem 0 0.8rem; color: var(--text-2); font-size: 0.95rem; }
-.card-meta { margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; font-size: 0.75rem; color: var(--muted); }
+.card-meta { margin-top: 0.15rem; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; font-size: 0.75rem; color: var(--muted); }
 .tag { background: var(--accent-soft); color: var(--accent); padding: 0.15rem 0.6rem; border-radius: 999px; font-weight: 500; }
-.deps { margin-left: 0.25rem; }
+.deps { margin-left: 0; }
 .deps a { position: relative; z-index: 1; color: var(--text-2); font-weight: 500; }
 
 @media print {
