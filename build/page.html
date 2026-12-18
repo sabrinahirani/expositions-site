@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$pagetitle$ · $site-title$</title>
+<link rel="stylesheet" href="$root$assets/katex/katex.min.css">
+<link rel="stylesheet" href="$root$assets/style.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
+</head>
+<body class="note">
+<header class="topbar">
+  <a class="brand" href="$root$">$site-title$</a>
+  <div class="tools">
+    <button class="tool" id="proof-toggle" type="button" aria-pressed="false" title="Collapse every proof">Hide proofs</button>
+$if(pdf)$
+    <a class="tool" href="$pdf$" download>PDF</a>
+$endif$
+    <button class="tool" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐</button>
+  </div>
+</header>
+
+<div class="layout">
+$if(toc)$
+  <nav class="toc" aria-label="Contents">
+    <details open>
+      <summary>Contents</summary>
+$table-of-contents$
+    </details>
+  </nav>
+$endif$
+
+  <main class="paper">
+    <header class="title-block">
+      <h1 class="title">$title$</h1>
+$if(builds-on)$
+      <p class="builds-on">Builds on $builds-on$</p>
+$endif$
+    </header>
+
+$body$
+
+    <nav class="pager">
+$if(prev-href)$
+      <a class="prev" href="$prev-href$"><span>Previous</span>$prev-title$</a>
+$endif$
+$if(next-href)$
+      <a class="next" href="$next-href$"><span>Next</span>$next-title$</a>
+$endif$
+    </nav>
+  </main>
+</div>
+
+<script src="$root$assets/notes.js"></script>
+</body>
+</html>

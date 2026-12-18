@@ -1,0 +1,2215 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{palatino}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{cite}
+\usepackage{float}
+
+\usetikzlibrary{arrows.meta, positioning, fit, calc}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem*{remark}{Remark}
+\newtheorem*{example}{Example}
+
+\newcounter{algorithm}[section]
+\renewcommand{\thealgorithm}{\thesection.\arabic{algorithm}}
+
+\newcommand{\Pclass}{\mathsf{P}}
+\newcommand{\NP}{\mathsf{NP}}
+\newcommand{\coNP}{\mathsf{coNP}}
+\newcommand{\IP}{\mathsf{IP}}
+\newcommand{\poly}{\mathrm{poly}}
+\newcommand{\GI}{\mathsf{GI}}
+\newcommand{\GNI}{\mathsf{GNI}}
+\newcommand{\AM}{\mathsf{AM}}
+\newcommand{\MA}{\mathsf{MA}}
+\newcommand{\UNSAT}{\mathsf{UNSAT}}
+\newcommand{\SAT}{\mathsf{SAT}}
+\newcommand{\PSPACE}{\mathsf{PSPACE}}
+\newcommand{\TQBF}{\mathsf{TQBF}}
+
+\newenvironment{algorithm}[1][]{
+  \refstepcounter{algorithm}
+  \par\noindent\textbf{Algorithm \thealgorithm}
+  \if\relax\detokenize{#1}\relax\else~\textbf{(#1)}\fi
+  \par
+}{}
+
+\usepackage{titlesec}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing{\subsection}{0pt}{10pt}{4pt}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection.}{0.5em}{}
+\titlespacing{\subsubsection}{0pt}{10pt}{4pt}
+
+\title{\textbf{Interactive Proofs}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+We begin by recalling the definition of the complexity class $\NP$:
+
+\begin{definition}
+A language $L$ is in $\NP$ if there exists a polynomial-time verifier $V$
+such that:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] For every $x \in L$, there exists a witness
+    $w$ with $|w|\le\poly(|x|)$ such that $V(x, w) = 1$
+    \item[\textbf{Soundness.}] For every $x \notin L$ and every witness $w$, $V(x, w) = 0$
+\end{description}
+\end{definition}
+
+In this setting, the verifier $V$ receives a single message containing the witness $w$ and then deterministically decides whether to \emph{accept} or \emph{reject}. We now consider what happens when we relax these restrictions by introducing:
+\begin{itemize}
+    \item \emph{\textbf{Interaction:} the prover and verifier may exchange messages over multiple rounds.}
+    \item \emph{\textbf{Randomness:} the verifier may use random coin tosses.}
+\end{itemize}
+The resulting model is that of an \emph{interactive proof system}.
+
+\begin{definition}
+An interactive proof system for a language $L$ is a pair $(P, V)$ where $P$ is a computationally unbounded prover and $V$ is a probabilistic polynomial-time
+verifier that exchange messages over multiple rounds at the end of which the verifier $V$ outputs either $1$ (to accept) or $0$ (to reject). We write $\langle P(x), V(x; r) \rangle$ for the output of $V$ on instance $x$
+with randomness $r$ after interacting with $P$. The pair $(P, V)$ must satisfy:
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] For every $x \in L$,
+    $
+        \Pr_{r}\bigl[\langle P(x), V(x; r) \rangle = 1\bigr] = 1
+    $
+    \item[\textbf{Soundness.}] For every $x \notin L$ and any (possibly cheating) prover $\tilde{P}$,
+    $
+        \Pr_{r}\bigl[\langle \tilde{P}(x), V(x; r) \rangle = 1\bigr] \leq \frac{1}{2}
+    $
+\end{description}
+We denote by $\IP$ the class of languages admitting interactive proof systems.
+\end{definition}
+
+\begin{remark}
+The constants $1$ and $\frac{1}{2}$ are not essential. More generally, any completeness and soundness probabilities separated by at least an inverse polynomial define the same complexity class, since repetition and majority decoding amplify the gap. Thus, the choice of $\frac{1}{2}$ as the soundness threshold is purely conventional.
+\end{remark}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{c | c | c}
+    & \textbf{Interaction} & \textbf{No Interaction} \\
+    \hline
+    \textbf{Randomness} & $\IP$ & $\MA$ \\
+    \hline
+    \textbf{No Randomness} & $\NP$ & $\NP$ \\
+\end{tabular}
+\label{tab:proof-systems}
+\end{table}
+
+\begin{remark}
+It is widely conjectured that $\MA=\NP$. This equality follows under standard derandomization assumptions. Intuitively, if the verifier internal randomness can be efficiently simulated deterministically, then a non-interactive randomized protocol offers no more power than a non-interactive deterministic protocol. This suggests that the additional power of $\IP$ arises from the combination of randomness and interaction.
+\end{remark}
+
+\subsection{An Interactive Proof for GNI}
+
+We now consider the problem of \emph{graph non-isomorphism} ($\GNI$).
+
+\begin{definition}
+Let $G_0 = (V, E_0)$ and $G_1 = (V, E_1)$ be two graphs on the same vertex set $V$. \\
+We say $G_0$ and $G_1$ are isomorphic, i.e. $G_0 \equiv G_1$, if there exists
+    a permutation $\pi: V \to V$ such that:
+    \[
+        (u, v) \in E_0 \iff (\pi(u), \pi(v)) \in E_1
+    \]
+    If such a permutation $\pi$ exists, then we can write $G_1 = \pi(G_0)$. \\
+   Using this, we define the following languages:
+    \[
+        \GI  := \{(G_0, G_1) \mid G_0 \equiv G_1\}, \qquad
+        \GNI := \{(G_0, G_1) \mid G_0 \not\equiv G_1\}
+    \]
+\end{definition}
+
+
+It is straightforward to see that $\GI \in \NP$ since a witness is simply the permutation $\pi$ between the two graphs, which can be verified in polynomial time. In contrast, $\GNI$ is not known to lie in either $\Pclass$ or $\NP$. The difficulty is that there is no obvious polynomial-size witness certifying that two graphs are not isomorphic. Instead, interactive proofs combine interaction and randomness to allow the verifier to test non-isomorphism without requiring such a witness.
+
+\begin{theorem}
+    $\GNI \in \IP$
+\end{theorem}
+
+\begin{algorithm}[IP for GNI]
+\label{ip:GNI}
+We describe an interactive proof system $(P, V)$ for $\GNI$ on instance $x = (G_0, G_1)$:
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=5cm,
+        align=left,
+        inner sep=6pt
+    }
+]
+% Prover
+\node[box] (prover) {
+    \textbf{$P(G_0,G_1)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{On receiving $H$:}\\
+    Choose $\tilde{b}$ such that $H$ is in the equivalence class of $G_{\tilde{b}}$
+};
+% Verifier
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V(G_0,G_1)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Setup:}\\
+    $b \leftarrow \{0,1\}$\\
+    $\pi \leftarrow \{ \text{permutations on } V\}$\\
+    $H := \pi(G_b)$\\[4pt]\hrule\vspace{4pt}
+    \textbf{Verify:}\\
+    Accept iff $\tilde{b} = b$
+};
+% Arrows
+\draw[->] ([yshift=8pt]verifier.west) -- node[above]{\large $H$} ([yshift=8pt]prover.east);
+\draw[->] ([yshift=-8pt]prover.east) -- node[below]{\large $\tilde{b}$} ([yshift=-8pt]verifier.west);
+\end{tikzpicture}
+\caption{Interactive Proof for $\mathsf{GNI}$.}
+\end{figure}
+\end{algorithm}
+
+\begin{proof}
+    We verify completeness and soundness for Algorithm~\ref{ip:GNI}. It follows that $\GNI \in \IP$.
+
+    \textbf{Completeness.} Suppose $x = (G_0, G_1) \in \GNI$ so $G_0 \not\equiv G_1$. Then
+    $H = \pi(G_b)$ is isomorphic to $G_b$ but not to $G_{1-b}$, since $G_0$ and $G_1$ belong to different equivalence classes. An unbounded prover can therefore determine $b$ by
+    testing which of $G_0, G_1$ is isomorphic to $H$, and respond with $\tilde{b} = b$. \\
+    The verifier accepts with probability $1$.
+
+    \medskip
+
+    \textbf{Soundness.} Suppose $x = (G_0, G_1) \notin \GNI$ so $G_0 \equiv G_1$. Then
+    $\pi(G_0)$ and $\pi(G_1)$ are identically distributed random variables over the
+    choice of $\pi$, so $H$ is independent of $b$. Thus, regardless of the prover strategy, $\tilde{b}$ is independent of $b$. Therefore:
+    \[
+        \Pr_r\bigl[\langle \tilde{P}, V(x; r)\rangle = 1\bigr]
+        = \Pr[\tilde{b} = b] = \frac{1}{2}
+    \]
+\end{proof}
+
+\begin{remark}
+    It is crucial that $b$ is kept secret from the prover. Otherwise, a cheating prover could learn $b$ in advance and set $\tilde{b} = b$ regardless of whether or not $G_0 \equiv G_1$, violating soundness. This makes Algorithm~\ref{ip:GNI} a private-coin interactive proof.
+\end{remark}
+
+\section{Public-Coin Interactive Proofs}
+
+The protocol from the previous section relies on verifier randomness remaining hidden from the prover. We now consider an alternative setting where verifier randomness is public. \\ This leads to the notion of \emph{public-coin interactive proofs}.
+
+\begin{definition}
+An interactive proof system $(P, V)$ is a public-coin interactive proof if every
+message sent by $V$ is a uniformly random string of prescribed length (i.e.\
+randomness is revealed to the prover); otherwise, it is a private-coin
+interactive proof. We denote by $\AM[k]$ / $\MA[k]$ the classes of languages decidable by $k$-round public-coin interactive proofs in which the verifier / prover, respectively, sends the first message.
+\end{definition}
+
+We now proceed to show a public-coin interactive proof for $\GNI$.
+
+We reformulate the problem as a question about the size of the solution set. \\ Consider the set of graphs isomorphic to either $G_0$ or $G_1$:
+\[
+S=\{H\mid H\equiv G_0 \text{ or } H\equiv G_1\}
+\]
+Observe that determining membership $H \in S$ is efficiently verified by providing an isomorphism from $H$ to either of $G_0$ or $G_1$, so $S \in \NP$. Furthermore, the size of $S$ reveals whether $G_0$ and $G_1$ are isomorphic. Intuitively, $S$ is the union of the isomorphism classes of $G_0$ and $G_1$. When $G_0 \equiv G_1$, these classes coincide; otherwise, they are disjoint. Therefore, the $\GNI$ case contains twice as many labeled graphs as the $\GI$ case, reducing the problem to distinguishing a constant-factor gap in $|S|$.
+
+\begin{definition} An automorphism of a graph $G = (V,E)$ is an isomorphism preserving $G$, i.e.\ a permutation $\psi : V \to V$ witnessing $G \equiv G$. The set of all automorphisms forms a group under composition, denoted $\mathrm{Aut}(G)$.
+\end{definition}
+
+\begin{example}
+Let $G = (V,E)$ be the $4$-cycle with $V = \{0,1,2,3\}$ and edges $\{01,12,23,30\}$. The map $\psi : V \to V$ given by
+$
+\psi(x) = x+1 \pmod 4
+$,
+i.e.\ rotation by one step, is an automorphism of $G$. Indeed, for every edge $\{i,j\} \in E$, we have $\{\psi(i),\psi(j)\} \in E$ as well. Since $\psi$ maps edges to edges (and non-edges to non-edges), $\psi \in \mathrm{Aut}(G)$.
+
+\begin{center}
+\begin{tikzpicture}[scale=1.4, every node/.style={circle, draw, minimum size=0.7cm}, baseline=(current bounding box.center)]
+  \node (v1) at (0,1) {0};
+  \node (v2) at (1,1) {1};
+  \node (v3) at (1,0) {2};
+  \node (v4) at (0,0) {3};
+  \draw (v1) -- (v2);
+  \draw (v2) -- (v3);
+  \draw (v3) -- (v4);
+  \draw (v4) -- (v1);
+\end{tikzpicture}
+\quad
+\begin{tikzpicture}[baseline=(current bounding box.center)]
+  \draw[->, thick] (0,0.5) -- (1,0.5);
+  \node at (0.5,0.8) {$\psi$};
+\end{tikzpicture}
+\quad
+\begin{tikzpicture}[scale=1.4, every node/.style={circle, draw, minimum size=0.7cm}, baseline=(current bounding box.center)]
+  \node (v1) at (0,1) {1};
+  \node (v2) at (1,1) {2};
+  \node (v3) at (1,0) {3};
+  \node (v4) at (0,0) {0};
+  \draw (v1) -- (v2);
+  \draw (v2) -- (v3);
+  \draw (v3) -- (v4);
+  \draw (v4) -- (v1);
+\end{tikzpicture}
+\end{center}
+In fact, $\mathrm{Aut}(G) \cong D_4$ is generated by the above rotation and with a reflection.
+\end{example}
+
+Suppose the size of the vertex set is given by $n$, i.e. $|V| = n$.
+
+\begin{lemma}
+\label{lem:orbit-size}
+The size of the isomorphism class of $G$ is given by:
+\[
+    |\{H \mid H \equiv G\}| = \frac{n!}{|\mathrm{Aut}(G)|}
+\]
+\end{lemma}
+
+\begin{proof}
+There are $n!$ ways to relabel the vertices of $G$. Note that permutations
+produce the same labeled graph exactly when they differ by an automorphism
+of $G$. Therefore, each distinct labeled copy of $G$ is counted
+$|\mathrm{Aut}(G)|$ times among the $n!$ relabeled graphs, giving:
+\[
+|\{H\mid H\equiv G\}|=\frac{n!}{|\mathrm{Aut}(G)|}
+\]
+\end{proof}
+
+In the special case where $\mathrm{Aut}(G_0)=\mathrm{Aut}(G_1)=\{\mathrm{id}\}$, this reduces to $n!$; however, automorphism groups need not be trivial in general. This motivates the following generalization.
+
+\begin{lemma}
+\label{lem:pairs-trick}
+The weighted count of the isomorphism class of $G$ is given by:
+\[
+    \sum_{H \equiv G} |\mathrm{Aut}(H)| = n!
+\]
+\end{lemma}
+
+\begin{proof}
+Isomorphic graphs have isomorphic automorphism groups. In particular, they have the same cardinality, i.e. $|\mathrm{Aut}(H)| = |\mathrm{Aut}(G)|$. Indeed, if $\phi:G\to H$ is an isomorphism, then the map $\psi \mapsto \phi\psi\phi^{-1}$ gives a bijection between $\mathrm{Aut}(G)$ and $\mathrm{Aut}(H)$.
+
+Therefore, by applying Lemma~\ref{lem:orbit-size}:
+\[
+    \sum_{H \equiv G} |\mathrm{Aut}(H)|
+    = \sum_{H \equiv G} |\mathrm{Aut}(G)|  = \underbrace{\frac{n!}{|\mathrm{Aut}(G)|}}_{\text{number of } H \equiv G} \cdot \; \;  |\mathrm{Aut}(G)|
+    = n!
+\]
+\end{proof}
+This shows that counting labeled copies alone is sensitive to automorphisms but counting copies together with an automorphism removes this dependence. Every isomorphism class contributes exactly $n!$ such pairs, regardless of $\mathrm{Aut}(G)$. This motivates redefining $S$ as a set of \emph{pairs}:
+\[
+    S := \{(H, \psi) \mid (H \equiv G_0 \text{ or } H \equiv G_1) \text{ and } \psi \in \mathrm{Aut}(H)\}
+\]
+
+Now, every isomorphism class contributes exactly $n!$ pairs $(H, \psi)$, regardless of the size of the automorphism group. Thus, by replacing graphs with graph-automorphism pairs, the constant-factor gap between the $\GI$ and $\GNI$ cases is restored. Hence:
+
+\begin{corollary}
+\label{cor:gni-set-size}
+Let $S := \{(H,\psi) \mid (H \equiv G_0 \text{ or } H \equiv G_1) \text{ and } \psi \in \mathrm{Aut}(H)\}$. Then:
+\[
+    G_0 \equiv G_1 \implies |S| = n!, \qquad
+    G_0 \not\equiv G_1 \implies |S| = 2 \cdot n!
+\]
+\end{corollary}
+
+It therefore suffices for the prover to convince the verifier that $|S| = 2 \cdot n!$ rather than $|S| = n!$. \\ This is accomplished by the \emph{set lower bound protocol}.
+
+\subsection{Pairwise Independent Hashing}
+
+The set lower bound protocol relies on a family of pairwise independent hash functions to test whether a set is sufficiently large. We therefore begin by introducing the notion of \emph{pairwise independent hashing}.
+
+\begin{definition}
+A family of functions $H_{m,\ell}=\{h:\{0,1\}^m\to\{0,1\}^\ell\}$ is
+pairwise independent if for every distinct
+$x,x'\in\{0,1\}^m$ and for every
+$y,y'\in\{0,1\}^\ell$,
+\[
+\Pr_{h\gets H_{m,\ell}}
+\bigl[h(x)=y\ \wedge\ h(x')=y'\bigr]
+=
+\frac1{2^{2\ell}}
+\]
+\end{definition}
+
+Identify $\{0,1\}^m$ with the finite field $\mathbb F_{2^m}$.
+
+\begin{example}
+$H_{m,m}
+=
+\{\,h_{a,b}(x)=ax+b\,\}_{a,b\in\mathbb F_{2^m}}$ is a family of pairwise independent hash functions.
+\end{example}
+
+\begin{proof}
+Fix distinct $x,x'\in\mathbb F_{2^m}$. Pick arbitrary
+$y,y'\in\mathbb F_{2^m}$. Then the equations
+$
+ax+b=y$,
+$ax'+b=y'
+$
+have a unique solution because $x-x' \neq 0$ is invertible. Note that $h$ is drawn uniformly from a family of $2^{2m}$ functions since each hash function is chosen by picking $a \in \mathbb{F}_{2^m}$ and $b \in \mathbb{F}_{2^m}$ so there are $2^m \times 2^m = 2^{2m}$ such choices. Exactly one choice maps $(x,x')$ to $(y,y')$, so:
+\[
+\Pr_{h\gets H_{m,m}}[h(x)=y\ \wedge\ h(x')=y']
+=
+\frac1{2^{2m}}
+\]
+\end{proof}
+
+\begin{example}
+Let $\pi_\ell$ denote the projection onto the
+first $\ell$ bits.
+$H_{m,\ell}
+=
+\{\,h_{a,b}(x)=\pi_\ell(ax+b)\,\}_{a,b\in\mathbb F_{2^m}}
+$ is a family of pairwise independent hash functions.
+\end{example}
+
+\begin{proof}
+Fix distinct $x,x'\in\mathbb F_{2^m}$. Pick arbitrary
+$y,y'\in \{0,1\}^{\ell}$. \\
+The projection $\pi_\ell:\mathbb F_{2^m}\to\{0,1\}^{\ell}$
+has exactly $2^{m-\ell}$ preimages for each output, so:
+\[
+\bigl|\pi_\ell^{-1}(y)\times\pi_\ell^{-1}(y')\bigr|
+=
+2^{2(m-\ell)}
+\]
+Furthermore, by the previous example, the pair
+$
+(h(x),h(x'))
+$ for $h \in H_{m,m}$
+is uniformly distributed over
+$\mathbb F_{2^m}\times\mathbb F_{2^m}$.
+Therefore:
+\[
+\Pr_{h\gets H_{m,\ell}}\bigl[h(x)=y
+\wedge
+h(x')=y'\bigr]
+=
+\frac{
+\bigl|\pi_\ell^{-1}(y)\times\pi_\ell^{-1}(y')\bigr|
+}{
+|\mathbb F_{2^m}\times\mathbb F_{2^m}|
+}
+=
+\frac{2^{2(m-\ell)}}{2^{2m}}
+=
+\frac1{2^{2\ell}}
+\]
+\end{proof}
+
+\subsection{Set Lower Bound Protocol}
+
+Let $S \subseteq \{0,1\}^m$ be such that $S \in \NP$. Let $B$ be a claimed lower bound on $|S|$. \\
+We seek an interactive proof for the promise problem:
+\[
+    \Pi_S(B) := \bigl(\Pi_{\mathrm{YES}}, \Pi_{\mathrm{NO}}\bigr), \qquad
+    \Pi_{\mathrm{YES}} = \{\,S : |S| \ge B\,\}, \qquad
+    \Pi_{\mathrm{NO}} = \{\,S : |S| \le \frac{B}{2}\,\}
+\]
+
+\begin{algorithm}[Set Lower Bound Protocol]
+\label{ip:set-lb}
+We describe an interactive proof system $(P_S, V_S)$ for $\Pi_S(B)$:
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=6cm,
+        align=left,
+        inner sep=6pt
+    }
+]
+\node[box] (prover) {
+    \textbf{$P_S$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{On receiving $(h,y)$:}\\
+    Find $x \in S$ such that $h(x) = y$\\
+    and find a proof $\pi$ for ``$x \in S$''
+};
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V_S(B)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Setup:}\\
+    Choose $\ell \in \mathbb{N}$ such that \\ $2^{\ell-2} \leq B \leq 2^{\ell-1}$\\
+    $h \gets H_{m,\ell}$ \\
+    $y \gets \{0,1\}^\ell$\\[4pt]\hrule\vspace{4pt}
+    \textbf{Verify:}\\
+    Accept iff $h(x) = y$ and \\ $\pi$ proves ``$x \in S$''
+};
+\draw[->] ([yshift=8pt]verifier.west) -- node[above]{\large $h, y$} ([yshift=8pt]prover.east);
+\draw[->] ([yshift=-8pt]prover.east) -- node[below]{\large $x, \pi$} ([yshift=-8pt]verifier.west);
+\end{tikzpicture}
+\caption{Interactive Proof for the Set Lower Bound Protocol.}
+\end{figure}
+\end{algorithm}
+
+\begin{theorem}
+\label{thm:set-lb}
+Algorithm~\ref{ip:set-lb} is an interactive proof system for $\Pi_S(B)$.
+\end{theorem}
+
+\begin{proof}
+We verify soundness and completeness for Algorithm~\ref{ip:set-lb}.
+
+\medskip
+\textbf{Completeness.} Suppose $|S| \geq B$. Then for every fixed $y \in \{0,1\}^\ell$:
+
+\begin{align*}
+ \Pr\bigl[\langle P, V(x; r)\rangle = 1\bigr]
+    &= \Pr_{h}\bigl[\exists x \in S : h(x) = y\bigr] \\
+    &\geq \underbrace{\sum_{x \in S} \Pr_{h}\bigl[h(x) = y\bigr]
+    - \frac{1}{2}\sum_{\substack{x, x' \in S \\ x \neq x'}} \Pr_{h}\bigl[h(x) = y \wedge h(x') = y\bigr]}_{\text{by inclusion-exclusion}}
+\end{align*}
+
+Note that the factor of $1/2$ is introduced to avoid double counting pairs, i.e. $(x, x')$ and $(x', x)$. \\ Now, by pairwise independence of $H_{m, \ell}$:
+
+\begin{align*}
+    \sum_{x \in S} \Pr_{h}\bigl[h(x) = y\bigr]
+    - \frac{1}{2}\sum_{\substack{x, x' \in S \\ x \neq x'}} \Pr_{h}\bigl[h(x) = y \wedge h(x') = y\bigr]
+    &= \underbrace{\sum_{x \in S} \frac{1}{2^\ell}
+    - \frac{1}{2}\sum_{\substack{x, x' \in S \\ x \neq x'}} \frac{1}{2^\ell} \cdot \frac{1}{2^\ell}}_{\text{by pairwise independence of $H_{m,\ell}$}}
+\end{align*}
+This can be simplified further:
+
+\[
+    \sum_{x \in S} \frac{1}{2^\ell}
+    - \frac{1}{2}\sum_{\substack{x, x' \in S \\ x \neq x'}} \frac{1}{2^\ell} \cdot \frac{1}{2^\ell}
+    \le |S| \cdot \frac{1}{2^\ell} - \frac{1}{2} \cdot |S|^2 \cdot \frac{1}{2^{2\ell}}
+    = \frac{|S|}{2^\ell} \cdot \left(1 - \frac{|S|}{2^{\ell+1}}\right)
+\]
+
+Since increasing the size of $|S|$ can only increase the probability of finding an element $x$ such that $h(x) = y$, the acceptance probability is minimized for $|S| = B$. Thus, assume $|S| = B$.
+
+\[
+    = \frac{|S|}{2^\ell}\cdot\left(1 - \frac{|S|}{2^{\ell+1}}\right) \\
+    = \underbrace{\frac{B}{2^\ell}\cdot\left(1 - \frac{B}{2^{\ell+1}}\right)}_{\text{assuming $|S|= B$}} \\
+    \geq \underbrace{\frac{B}{2^\ell}\cdot\left(1 - \frac{1}{4}\right)}_{\text{since $B \leq 2^{\ell-1}$}} \\
+    = \frac{3}{4} \cdot \frac{B}{2^\ell}
+\]
+
+Therefore:
+\[ \Pr\bigl[\langle P, V(x; r)\rangle = 1\bigr] \ge \frac{3}{4} \cdot \frac{B}{2^\ell} \]
+
+\medskip
+\textbf{Soundness.} Suppose $|S| \leq \frac{B}{2}$. Then:
+\begin{align*}
+    \Pr\bigl[\langle \tilde{P}, V(x; r)\rangle = 1\bigr] &=
+    \Pr_{h,y}\bigl[\exists x \in S : h(x) = y\bigr] \\
+    &\leq \underbrace{\sum_{x \in S} \Pr_{h,y}\bigl[h(x) = y\bigr]}_{\text{by union bound over $x \in S$}} \\
+    &= \sum_{x \in S} \frac{1}{2^\ell} = \frac{|S|}{2^\ell}
+    \; \; \leq \underbrace{\frac{1}{2} \cdot \frac{B}{2^\ell}}_\text{since $|S| \le \frac{B}{2}$}
+\end{align*}
+Therefore:
+\[ \Pr\bigl[\langle \tilde{P}, V(x; r)\rangle = 1\bigr] \le \frac{1}{2} \cdot \frac{B}{2^\ell} \]
+\end{proof}
+
+\begin{remark} Algorithm~\ref{ip:set-lb} has imperfect completeness, i.e. even when $|S| \ge B$, the verifier rejects the honest prover with probability up to $\frac{1}{4}$. This is not essential. Note that $\dfrac{B}{2^\ell} \geq \dfrac{1}{4}$ since $B \geq 2^{\ell-2}$ so there is a constant gap between both bounds:
+\[
+    \frac{3}{4} \cdot \frac{B}{2^\ell} - \frac{1}{2} \cdot \frac{B}{2^\ell}
+    = \frac{1}{4} \cdot \frac{B}{2^\ell} \geq \frac{1}{16}
+\]
+Thus, $O(\log(1/\epsilon))$ repetitions suffice to amplify soundness and
+completeness error to any desired $\epsilon > 0$.
+\end{remark}
+
+\subsection{A Public-Coin Interactive Proof for $\GNI$}
+
+\begin{theorem}
+    $\GNI \in \AM[1]$
+\end{theorem}
+
+\begin{algorithm}[Public-Coin IP for $\GNI$]
+\label{ip:gni-public}
+We describe an interactive proof system $(P, V)$ for $\GNI$ on instance $x = (G_0, G_1)$:
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=5.7cm,
+        align=left,
+        inner sep=6pt
+    },
+    scbox/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=13.5cm,
+        align=left,
+        inner sep=8pt
+    }
+]
+% ---- Top row: Prover and Verifier setup ----
+\node[box] (prover) {
+    \textbf{$P(G_0,G_1)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Setup:}\\
+    $S := \{(H, \psi) \mid (H \equiv G_0 \text{ or }$ \\  $H \equiv G_1) \text{ and } \psi \in \mathrm{Aut}(H)\}$
+};
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V(G_0,G_1)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Setup:}\\
+    $B := 2 \cdot n!, \ m := n^2$
+};
+
+% ---- Set lower bound box below, spanning both ----
+\node[scbox, below=1.4cm of $(prover.south)!0.5!(verifier.south)$] (setlb) {
+    \centering
+    \textbf{Set Lower Bound Protocol}\\[4pt]
+    $|S| \overset{?}{\geq} B$
+    \vspace{6pt}
+    \begin{center}
+    \begin{minipage}{0.45\linewidth}
+    \centering $P_S(S)$
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.45\linewidth}
+    \centering $V_S(B)$
+    \end{minipage}
+    \end{center}
+};
+
+\draw[->] (prover.south) -- (setlb.north -| prover);
+\draw[->] (verifier.south) -- (setlb.north -| verifier);
+
+\end{tikzpicture}
+\caption{Public-Coin Interactive Proof for $\GNI$.}
+\end{figure}
+\end{algorithm}
+
+\begin{proof}
+This result follows directly from Corollary~\ref{cor:gni-set-size} and Theorem~\ref{thm:set-lb}.
+\end{proof}
+
+Furthermore, such a transformation from a private-coin protocol to a public-coin protocol is not specific to $\GNI$. This same approach involving the set lower bound protocol can be used to show the following result:
+
+\begin{theorem}[Goldwasser--Sipser]
+\label{thm:private-to-public}
+    For every $k$, $\IP[k] \subseteq \AM[k+1]$.
+\end{theorem}
+
+\begin{remark}
+Moreover, the reverse containment is immediate so:
+\[
+    \AM[k] \cup \MA[k] \subseteq \IP[k] \subseteq \AM[k+1]
+\]
+Thus, hiding randomness increases the power of the interactive proof by at most one round.
+\end{remark}
+
+
+\section{Interactive Proofs for Counting Problems}
+
+We now consider the problem of \emph{boolean satisfiability} ($\SAT$).
+
+\begin{definition}
+    A boolean formula $\phi(x_1, \ldots, x_n)$ over variables $x_1, \dots, x_n$ is a tree where:
+    \begin{itemize}
+        \item each leaf node is labeled by a variable $x_i$
+        \item each internal node is labeled by a logical operator, i.e. $\land$, $\lor$, $\lnot$, acting on its children
+    \end{itemize}
+    Furthermore, for a boolean formula $\phi$, viewed as a tree, the size $|\phi|$ is the total number of nodes in the tree, defined recursively on the structure of $\phi$:
+    \[
+        |\phi| =
+        \begin{cases}
+            1 & \text{if } \phi = x_i \\[6pt]
+            |\psi| + 1 & \text{if } \phi = \lnot \psi \\[6pt]
+            |\psi_1| + |\psi_2| + 1 & \text{if } \phi = \psi_1 \wedge \psi_2 \ \text{ or } \ \phi = \psi_1 \vee \psi_2
+        \end{cases}
+    \]
+    Or equivalently:
+    $
+        |\phi| = (\text{number of leaves of the tree}) + (\text{number of internal nodes of the tree})
+    $
+\end{definition}
+
+\begin{definition}
+Let $\phi(x_1, \dots, x_n)$ be a boolean formula in 3CNF form with $m$ clauses, i.e.
+$
+    \phi(x_1,\dots,x_n) = C_1 \wedge C_2 \wedge \cdots \wedge C_m
+$
+where each clause $C_j$ is a disjunction of exactly three literals from $x_1,\dots,x_n$ and their negations. We say an assignment $a = (a_1,\dots,a_n) \in \{0,1\}^n$ \emph{satisfies} $\phi$ if $\phi(a_1,\dots,a_n) = 1$. \\
+Using this, we define the following languages:
+\[
+    \SAT := \{\phi \mid \exists\, a \in \{0,1\}^n \text{ such that } \phi(a) = 1\}, \qquad
+    \UNSAT := \{\phi \mid \forall\, a \in \{0,1\}^n,\ \phi(a) = 0\}
+\]
+Further, we define the counting function:
+\[
+    \#\SAT(\phi) := \bigl|\{a \in \{0,1\}^n \mid \phi(a) = 1\}\bigr|
+\]
+\end{definition}
+
+The interactive proof for $\GNI$ relies on the fact that graph isomorphism partitions graphs into distinguishable equivalence classes. A random permutation is used to conceal the graph while preserving this combinatorial symmetry which allows an unbounded prover to test whether the resulting graph is isomorphic to $G_0$ or $G_1$. This strategy is specific to problems with such combinatorial structure and does not readily extend to problems like $\UNSAT$ or $\#\SAT$. There is no analogous notion of symmetry that can be randomized while preserving the relevant structure. Instead, these problems are handled by translating their logical structure into algebraic form. Through \emph{arithmetization}, a boolean formula can be represented as a low-degree polynomial over a finite field, reducing testing for satisfiability to testing polynomial identities. These identities can then be verified using the \emph{sumcheck protocol}. This approach essentially replaces combinatorial consistency checks with algebraic identity testing. Now, instead of using randomness to conceal information, the verifier uses randomness to enforce polynomial constraints by evaluation on random points. Ultimately, as will be seen in this section, these techniques admit interactive proofs for both $\UNSAT$ and $\#\SAT$.
+
+\subsection{Arithmetization}
+
+\emph{Arithmetization} replaces the tree structure of a boolean formula $\phi$  with an arithmetic circuit by replacing each logical operator with an arithmetic operator using the following substitutions:
+
+\[
+    \lnot x \mapsto 1 - x \qquad
+    x \wedge y \mapsto x \cdot y \qquad
+    x \vee y \mapsto x + y
+\]
+
+Thus, a boolean formula $\phi(x_1, \dots, x_n)$ is mapped to a polynomial $p(x_1,..., x_n)$. \\ Note that $\text{deg}(p) < |\phi|$. It follows that evaluating $p$ at any point takes $|\phi|$ operations.
+
+\begin{proposition}
+\label{prop:unsat-mod-q}
+    Let $\phi$ be a formula in $3$CNF form with $n$ variables and $m$ clauses. Then:
+    \begin{itemize}
+        \item $\phi \in \UNSAT \implies \sum_{a \in \{0,1\}^n} p(a) = 0$
+        \item $\phi \notin \UNSAT \implies \sum_{a \in \{0,1\}^n} p(a) \le 2^n \cdot 3^m$
+    \end{itemize}
+\end{proposition}
+
+\begin{proof}
+Let $a \in \{0,1\}^n$. Note that $\phi(a)=0$ implies $p(a)=0$.
+
+Now, if $\phi \in \UNSAT$, then $\phi(a)=0$ for every
+$a \in \{0,1\}^n$. Thus, $p(a)=0$ for every $a \in \{0,1\}^n$. Therefore:
+\[
+\sum_{a \in \{0,1\}^n} p(a)=0
+\]
+
+Now, suppose $\phi \notin \UNSAT$. Since $\phi$ is a formula in $3$CNF form with $m$ clauses, each clause is arithmetized as the sum of exactly three literals where each literal evaluates to either $0$ or $1$, so each arithmetized clause evaluates to at most $3$. Then. since conjunction is replaced by multiplication, it follows that $p(a)\le 3^m$ for every $a \in \{0,1\}^n$. Summing over all $2^n$
+assignments gives:
+\[
+\sum_{a \in \{0,1\}^n} p(a)
+\le
+2^n \cdot 3^m
+\]
+\end{proof}
+
+\begin{corollary}
+\label{cor:unsat-mod-q}
+    Let $q$ be any prime with $q > 2^n \cdot 3^m$. \\
+    Let $\phi$ be a formula in $3$CNF form with $m$ clauses and $n$ variables. Then:
+    \[
+        \phi \in \UNSAT \iff \sum_{a \in \{0,1\}^n} p(a) \equiv 0 \pmod{q}
+    \]
+\end{corollary}
+
+\begin{proof}
+Let
+$
+S:=\sum_{a\in{0,1}^n} p(a)
+$. \\
+
+For the ($\Rightarrow$) direction, suppose $\phi \in \UNSAT$. By Proposition~\ref{prop:unsat-mod-q}, $S=0$ so $S\equiv0\pmod q$.
+
+For the ($\Leftarrow$) direction, we consider the contrapositive. Suppose $\phi \notin \UNSAT$. By Proposition~\ref{prop:unsat-mod-q},
+$1\le S\le 2^n\cdot 3^m<q$. Now, since $0<S<q$, it follows that $S\not\equiv0\pmod q$.
+
+Combining the above gives:
+\[
+\phi\in\UNSAT
+\iff
+\sum_{a\in{0,1}^n} p(a)\equiv0\pmod q
+\]
+\end{proof}
+
+
+\subsection{The Sumcheck Protocol}
+
+The \emph{sumcheck protocol} is a general-purpose interactive proof for verifying the value of a sum of a multivariate polynomial over all boolean inputs. This is exactly the primitive that $\UNSAT$ was reduced to in Corollary~\ref{cor:unsat-mod-q} (and
+it will play the same role for $\#\SAT$).
+
+\begin{theorem}
+\label{thm:sumcheck}
+    Let $p \in \mathbb{F}[X_1,\dots,X_n]$ and $H \subseteq \mathbb{F}$. \\
+    The sumcheck protocol is an interactive proof for verifying claims of the form:
+    \[
+    \sum_{\alpha_1,\dots,\alpha_n \in H} p(\alpha_1,\dots,\alpha_n) = \gamma
+    \]
+\end{theorem}
+
+\bigskip
+
+\begin{algorithm}[Sumcheck Protocol]
+\label{ip:sumcheck}
+We describe an interactive proof system $(P_{sc}, V_{sc})$ for this claim on instance $x = (\mathbb{F}, H, n, \gamma, p)$:
+
+\begin{enumerate}[leftmargin=1.5em, topsep=3pt, itemsep=5pt]
+    \item \textbf{Round $1$.} $P_{sc}$ sends:
+    \[p_1(X) := \displaystyle\sum_{\alpha_2,\dots,\alpha_n \in H} p(X,\alpha_2,\dots,\alpha_n)\] \\
+    $V_{sc}$ checks that $\displaystyle\sum_{\alpha_1 \in H} p_1(\alpha_1) \overset{?}{=} \gamma$. Then $V_{sc}$ samples $w_1 \gets \mathbb{F}$ and sends $w_1$ to $P_{sc}$.
+    \item \textbf{Round $i = 2,\dots,n$.} $P_{sc}$ sends:
+    \[p_i(X) := \displaystyle\sum_{\alpha_{i+1},\dots,\alpha_n \in H} p(w_1,\dots,w_{i-1},X,\alpha_{i+1},\dots,\alpha_n)\] \\
+    $V_{sc}$ checks that $\displaystyle\sum_{\alpha_i \in H} p_i(\alpha_i) \overset{?}{=} p_{i-1}(w_{i-1})$.  Then $V_{sc}$ samples $w_i \gets \mathbb{F}$ and sends $w_i$ to $P_{sc}$.
+    \item \textbf{Final Round.} $V_{sc}$ queries $p(w_1,\dots,w_n)$ and accepts iff $p(w_1,\dots,w_n) \overset{?}{=} p_n(w_n)$.
+\end{enumerate}
+\end{algorithm}
+
+\begin{remark}
+    The protocol runs for $n$ rounds. In each round, the prover sends a univariate polynomial of degree at most $\text{deg}_\text{ind}(p)$, i.e.\ at most $\text{deg}_\text{ind}(p) + 1$ field elements, for a total communication of $O(n \cdot \text{deg}_\text{ind}(p))$ field elements. Moreover, the verifier never evaluates the full sum over $H^n$. Instead, it only performs local consistency checks throughout the protocol and makes a single oracle query to $p$ in the final round.
+\end{remark}
+
+We present the \emph{polynomial identity lemma} to apply in the analysis of the protocol:
+
+\begin{lemma}
+\label{lem:poly-identity}
+Let $f \in \mathbb{F}[X]$ be a nonzero polynomial of degree $d$, and let $S \subseteq \mathbb{F}$. Then:
+\[
+    \Pr_{\alpha \gets S}\bigl[f(\alpha) = 0\bigr] \le \frac{d}{|S|}
+\]
+\end{lemma}
+
+\begin{proof}
+Since $f$ is nonzero and $\deg(f)=d$, it has at most $d$ roots in
+$\mathbb{F}$ so:
+\[
+\bigl|\{\alpha\in S:f(\alpha)=0\}\bigr|\le d
+\]
+Now, choosing $\alpha$ uniformly at random from $S$ gives:
+\[
+\Pr_{\alpha\gets S}[f(\alpha)=0]
+=
+\frac{\bigl|\{\alpha\in S:f(\alpha)=0\}\bigr|}{|S|}
+\le
+\frac{d}{|S|}
+\]
+\end{proof}
+
+We now proceed to the analysis of the protocol.
+
+\begin{proof}[Proof of Theorem~\ref{thm:sumcheck}] We verify completeness and soundness for Algorithm~\ref{ip:sumcheck}. \\
+
+\textbf{Completeness.}
+Suppose $
+\displaystyle \sum_{\alpha_1,\dots,\alpha_n\in H}
+p(\alpha_1,\dots,\alpha_n)=\gamma
+$.
+
+For each round $i$, the prover sends:
+\[
+p_i(X)
+=
+\displaystyle\sum_{\alpha_{i+1},\dots,\alpha_n\in H}
+p(w_1,\dots,w_{i-1},X,\alpha_{i+1},\dots,\alpha_n),
+\]
+which is exactly the partial sum obtained after fixing the first
+$i-1$ variables to the random choices $\omega_1, \dots, \omega_{i-1}$ so
+$
+\displaystyle \sum_{\alpha_i\in H} p_i(\alpha_i)
+=
+p_{i-1}(w_{i-1})
+$
+, where for $i=1$ we interpret $p_0=\gamma$.
+
+\smallskip
+Then, for the final round,
+$
+\displaystyle p_n(X)=p(w_1,\dots,w_{n-1},X),
+$
+so
+$
+p_n(w_n)=p(w_1,\dots,w_n)
+$.
+
+\smallskip
+Thus, every check succeeds. The
+verifier accepts with probability $1$.
+
+\bigskip
+
+\textbf{Soundness.} Suppose $
+\displaystyle \sum_{\alpha_1,\dots,\alpha_n\in H}
+p(\alpha_1,\dots,\alpha_n) \neq \gamma
+$.
+
+We show the following more general claim by induction on the number of variables.
+
+\smallskip
+
+\textbf{Claim.}
+For every $\ell \ge 1$, choose $p$ to be any $\ell$-variate polynomial.
+
+Suppose $\displaystyle\sum_{\alpha_1, \ldots, \alpha_\ell \in H} p(\alpha_1, \ldots, \alpha_\ell) \neq \gamma$. Then: \\[-10pt]
+\[\Pr_{r}\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr] \leq \frac{\ell \cdot \text{deg}_\text{ind}(p)}{|\mathbb{F}|}
+\]
+
+Fix a malicious prover described by $\ell$ polynomials $\tilde{p}_1, \dots, \tilde{p}_\ell \in \mathbb{F}[X]$ such that $\tilde{p}_i$ depends on the random verifier messages $w_1, \dots, w_{i-1} \in \mathbb{F}$.
+
+We proceed by induction on $\ell$.
+
+\textbf{Base Case.} $\ell = 1$.
+
+Suppose $\tilde{p}_1 \equiv p_1$. Then:
+\[
+    \sum_{\alpha_1 \in H} \tilde{p}_1(\alpha_1) = \sum_{\alpha_1 \in H} p_1(\alpha_1) \neq \gamma
+\]
+So the verifier rejects with probability $1$.
+
+Otherwise, suppose $\tilde{p}_1 \not\equiv p_1$. Then:
+\[
+    \Pr_{r}\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr] = \Pr_{w_1 \gets \mathbb{F}}\bigl[\tilde{p}_1(w_1) = p_1(w_1)\bigr] \leq \frac{\text{deg}_\text{ind}(p)}{|\mathbb{F}|}
+\]
+
+
+Note that $\tilde p_1\not\equiv p_1$ implies that $\tilde p_1-p_1$ is a nonzero polynomial with degree at most $\deg_\text{ind}(p)$ so the above bound follows directly from Lemma~\ref{lem:poly-identity}. Thus, we have seen that the bound holds in all cases as required.
+
+\smallskip
+\smallskip
+\textbf{Inductive Case.} Assume the claim holds for $\ell-1$.
+
+Observe that $\tilde p_1\equiv p_1$ implies:
+\[
+\sum_{\alpha_1\in H}\tilde p_1(\alpha_1)
+=
+\sum_{\alpha_1\in H}p_1(\alpha_1)
+=
+\sum_{\alpha_1,\dots,\alpha_\ell\in H}
+p(\alpha_1,\dots,\alpha_\ell) = \gamma
+\]
+This contradicts the assumption that
+$
+\sum_{\alpha_1,\dots,\alpha_\ell\in H}
+p(\alpha_1,\dots,\alpha_\ell)\neq\gamma
+$.
+Hence $\tilde p_1\not\equiv p_1$.
+
+The verifier now samples $w_1\gets\mathbb F$. As seen above:
+\[
+\Pr[\tilde p_1(w_1)=p_1(w_1)]
+\le
+\frac{\deg_\text{ind}(p)}{|\mathbb F|}
+\]
+
+Then $p(w_1,X_2,\dots,X_\ell)$ is an $(\ell-1)$-variate polynomial with individual degree at most
+$\deg_\text{ind}(p)$. Thus, conditioning on the event $\{ \tilde p_1(w_1) = p_1(w_1)\}$, the following rounds $2,\dots,\ell$ are exactly an instance of the $(\ell-1)$-round sumcheck protocol on the polynomial $p(w_1,X_2,\dots,X_\ell)$. \\
+
+By the induction hypothesis, this gives:
+\[
+\Pr\bigl[\langle \tilde P(x), V(x; r) \rangle = 1 \mid
+\tilde p_1(w_1)=p_1(w_1)\bigr]
+\le
+\frac{(\ell-1)\deg_{\mathrm{ind}}(p)}
+{|\mathbb F|}
+\]
+
+Therefore:
+\begin{align*}
+\Pr\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr]
+&=
+\underbrace{\Pr[\tilde p_1(w_1)=p_1(w_1)] \cdot
+\Pr\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\mid
+\tilde p_1(w_1)=p_1(w_1)\bigr]}_{\text{by total law of probability since $\Pr[\langle \tilde P(x), V(x; r) \rangle = 1\mid
+\tilde p_1(w_1) \neq p_1(w_1)] = 0$}}\\
+&\le
+\frac{\deg_{\mathrm{ind}}(p)}{|\mathbb F|}
++
+\frac{(\ell-1)\deg_{\mathrm{ind}}(p)}
+{|\mathbb F|}\\
+&=
+\frac{\ell\,\deg_{\mathrm{ind}}(p)}
+{|\mathbb F|}
+\end{align*}
+
+This completes the induction, and taking $\ell = n$ gives
+\[
+    \Pr\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr] \leq \frac{n \cdot \text{deg}_\text{ind}(p)}{|\mathbb{F}|}
+\]
+This is negligible for $|\mathbb F|$ sufficiently large relative to $n$.
+\end{proof}
+
+\subsection{An Interactive Proof for $\UNSAT$}
+
+\begin{theorem}
+    $\UNSAT \in \IP$
+\end{theorem}
+
+\begin{algorithm}[IP for $\UNSAT$]
+    We describe an interactive proof system $(P, V)$ for $\UNSAT$ on instance $x = (\phi, n, m)$:
+    \begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=5.7cm,
+        align=left,
+        inner sep=6pt
+    },
+    scbox/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=13.5cm,
+        align=left,
+        inner sep=8pt
+    }
+]
+
+% ---- Top row: Prover and Verifier ----
+\node[box] (prover) {
+    \textbf{$P(\phi)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Round 1:}\\
+    Choose prime $q \in \mathbb{N}$ such that\\
+    $2^{3m} < q < 2^{\mathsf{poly}(m,n)}$\\[6pt]
+    \textbf{Round 2:}\\
+    Compute $p := \mathsf{ARITH}(\phi, \mathbb{F}_q)$\\
+    Run $P_{sc}(\mathbb{F}_q, \{0,1\}, n, 0, p)$
+};
+
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V(\phi)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Round 1:}\\
+    Accept $q$ iff prime and $2^{3m} < q < 2^{\mathsf{poly}(m,n)}$\\[6pt]
+    \textbf{Round 2:}\\
+    Compute $p := \mathsf{ARITH}(\phi, \mathbb{F}_q)$\\
+    Run $V_{sc}^{\,p}(\mathbb{F}_q, \{0,1\}, n, 0)$
+};
+
+% ---- Arrow: q passed from P to V ----
+\draw[->] ([yshift=8pt]prover.east) -- node[above]{\large $q$}
+          ([yshift=8pt]verifier.west);
+
+% ---- Sumcheck box below, spanning both ----
+\node[scbox, below=1.4cm of $(prover.south)!0.5!(verifier.south)$] (sumcheck) {
+    \centering
+    \textbf{Sumcheck Protocol}\\[4pt]
+    $\displaystyle\sum_{\alpha_1,\dots,\alpha_n \in \{0,1\}} p(\alpha_1,\dots,\alpha_n) \overset{?}{=} 0$
+    \vspace{6pt}
+    \begin{center}
+    \begin{minipage}{0.45\linewidth}
+    \centering $P_{sc}(\mathbb{F}_q,\{0,1\},n,0,p)$
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.45\linewidth}
+    \centering $V_{sc}^{\,p}(\mathbb{F}_q,\{0,1\},n,0)$
+    \end{minipage}
+    \end{center}
+};
+
+\draw[->] (prover.south) -- (sumcheck.north -| prover);
+\draw[->] (verifier.south) -- (sumcheck.north -| verifier);
+
+\end{tikzpicture}
+\caption{Interactive Proof for $\UNSAT$.}
+\end{figure}
+\end{algorithm}
+
+\begin{proof}
+    This result follows directly from Corollary~\ref{cor:unsat-mod-q} and Theorem~\ref{thm:sumcheck}.
+\end{proof}
+
+\begin{corollary}
+    $\coNP \subseteq \IP$
+\end{corollary}
+
+\subsection{An Interactive Proof for $\#\SAT$}
+
+\textbf{A more precise arithmetization.} The previous arithmetization was coarse:
+\begin{align*}
+    \forall (a_1, \dots, a_n) \in \{0,1\}^n, \qquad
+    &\phi(a_1, \dots, a_n) = \mathsf{false} \implies p(a_1, \dots, a_n) = 0 \\
+    &\phi(a_1, \dots, a_n) = \mathsf{true} \implies p(a_1, \dots, a_n) \leq 3^m
+\end{align*}
+
+This was sufficient for proving $\UNSAT$ since it distinguishes between zero and nonzero values; however, to count satisfying assignments, we require every satisfying assignment to contribute exactly one. This is achieved by refining the arithematization for disjunction:
+\[
+    \lnot x \mapsto 1 - x \qquad
+    x \wedge y \mapsto x \cdot y \qquad
+    x \vee y \mapsto x + y \underbrace{- x \cdot y}
+\]
+
+Unlike the previous mapping $x+y$, this polynomial agrees exactly with the disjunction operation on $\{0,1\}^2$: it evaluates to $0$ when $x=y=0$ and to $1$ in the remaining three cases. Since the mappings for NOT and AND were already exact on Boolean inputs, an induction on the formula tree shows that the resulting polynomial evaluates to the same Boolean value as the original formula for every assignment in $\{0,1\}^n$. Consequently, satisfying assignments contribute exactly $1$, while unsatisfying assignments contribute exactly $0$. \\
+
+Thus, using this arithmetization:
+\begin{align*}
+    \forall (a_1, \dots, a_n) \in \{0,1\}^n, \qquad
+    &\phi(a_1, \dots, a_n) = \mathsf{false} \implies p(a_1, \dots, a_n) = 0 \\
+    &\phi(a_1, \dots, a_n) = \mathsf{true} \implies p(a_1, \dots, a_n) = 1
+\end{align*}
+
+\begin{corollary}
+    \label{cor:sharpsat-mod-q}
+    For every prime $q > 2^n$,
+    \[
+        \#\phi = c \iff \sum_{\alpha_1, \ldots, \alpha_n \in \{0,1\}} p(\alpha_1, \ldots,
+        \alpha_n) \equiv c \pmod{q},
+    \]
+    where $\#\phi$ denotes the number of satisfying assignments of $\phi$.
+\end{corollary}
+
+\begin{proof}
+From the previous discussion, for every assignment $a \in \{0,1\}^n$, the refined arithmetization satisfies the following:
+\[
+p(a)=
+\begin{cases}
+1,&\text{if }\phi(a)=1\\
+0,&\text{if }\phi(a)=0
+\end{cases}
+\]
+Thus:
+\[
+\sum_{a\in\{0,1\}^n} p(a)=\#\phi
+\]
+Further, since $0\le \#\phi\le 2^n<q$, reduction modulo $q$ is injective on the possible values of $\#\phi$. \\
+Therefore:
+\[
+\#\phi=c
+\iff
+\sum_{a\in\{0,1\}^n} p(a)\equiv c \pmod q
+\]
+\end{proof}
+
+\begin{theorem}
+    $\#\SAT \in \IP$
+\end{theorem}
+
+\begin{algorithm}[IP for $\#\SAT$]
+    We describe an interactive proof system $(P, V)$ for $\#\SAT$ on instance $x = (\phi, n, m, c)$:
+    \begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=5.7cm,
+        align=left,
+        inner sep=6pt
+    },
+    scbox/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=13.5cm,
+        align=left,
+        inner sep=8pt
+    }
+]
+% ---- Top row: Prover and Verifier ----
+\node[box] (prover) {
+    \textbf{$P(\phi)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Round 1:}\\
+    Choose prime $q \in \mathbb{N}$ such that\\
+    $2^{n} < q < 2^{\mathsf{poly}(m,n)}$\\[6pt]
+    \textbf{Round 2:}\\
+    Compute $p := \mathsf{ARITH}^{\#}(\phi, \mathbb{F}_q)$\\
+    Run $P_{sc}(\mathbb{F}_q, \{0,1\}, n, c, p)$
+};
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V(\phi)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Round 1:}\\
+    Accept $q$ iff prime and $2^{n} < q < 2^{\mathsf{poly}(m,n)}$\\[6pt]
+    \textbf{Round 2:}\\
+    Compute $p := \mathsf{ARITH}^{\#}(\phi, \mathbb{F}_q)$\\
+    Run $V_{sc}^{\,p}(\mathbb{F}_q, \{0,1\}, n, c)$
+};
+% ---- Arrow: q passed from P to V ----
+\draw[->] ([yshift=8pt]prover.east) -- node[above]{\large $q$}
+          ([yshift=8pt]verifier.west);
+% ---- Sumcheck box below, spanning both ----
+\node[scbox, below=1.4cm of $(prover.south)!0.5!(verifier.south)$] (sumcheck) {
+    \centering
+    \textbf{Sumcheck Protocol}\\[4pt]
+    $\displaystyle\sum_{\alpha_1,\dots,\alpha_n \in \{0,1\}} p(\alpha_1,\dots,\alpha_n) \overset{?}{=} c$
+    \vspace{6pt}
+    \begin{center}
+    \begin{minipage}{0.45\linewidth}
+    \centering $P_{sc}(\mathbb{F}_q,\{0,1\},n,c,p)$
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.45\linewidth}
+    \centering $V_{sc}^{\,p}(\mathbb{F}_q,\{0,1\},n,c)$
+    \end{minipage}
+    \end{center}
+};
+\draw[->] (prover.south) -- (sumcheck.north -| prover);
+\draw[->] (verifier.south) -- (sumcheck.north -| verifier);
+\end{tikzpicture}
+\caption{Interactive Proof for $\#\SAT$.}
+\end{figure}
+\end{algorithm}
+
+\begin{proof}
+    This result follows directly from Corollary~\ref{cor:sharpsat-mod-q} and Theorem~\ref{thm:sumcheck}.
+\end{proof}
+
+\begin{corollary}
+    $\Pclass^{\#\Pclass} \subseteq \IP$.
+\end{corollary}
+
+\section{Establishing $\IP = \PSPACE$}
+
+We seek to characterize the complexity class of $\IP$. We begin by bounding $\IP$ from above.
+
+\subsection{An Upper Bound on $\IP$}
+
+\begin{theorem}
+    \label{thm:ip-pspace}
+    $\IP \subseteq \PSPACE$
+\end{theorem}
+
+Suppose $L \in \IP$. Let $(P, V)$ be an interactive proof for $L$. We want to show that $L \in \PSPACE$.
+
+Fix an instance $x$. We define $q_x$ to be the maximum acceptance probability over all prover strategies, i.e
+\[
+q_x := \text{max}_{\tilde P} \Pr_{r}\bigl[\langle \tilde{P}, V(x; r)\rangle = 1\bigr]
+\]
+
+\begin{remark}
+    We cannot expect to iterate over all proving strategies because this includes strategies that might require large spaces to simulate. Instead, we iterate over all possible transcripts. Every transcript has at most polynomial length because the verifier runs in polynomial time and can therefore only exchange a polynomial  number of messages. Consequently, the set of all transcripts can be explored in polynomial space.
+\end{remark}
+
+\begin{definition}
+        A partial transcript of $i$ rounds is a tuple
+        $\mathrm{tr} = (a_1, b_1, a_2, b_2, \ldots, a_i, b_i)$, where $a_j$ is the prover message and $b_j$ is the verifier message in round $j$, for $j = 1, \ldots, i$. Further, let $P^*(x, (a_1, b_1, \ldots, a_i, b_i))$ denote the next message $a_{i+1}^*$ that maximizes the probability that the verifier accepts, conditioning on the interaction so far being exactly $\mathrm{tr} = (a_1, b_1, \ldots, a_i, b_i)$.
+    \end{definition}
+
+It suffices to show that $q_x \in \PSPACE$. Indeed, $(P,V)$ is an
+interactive proof for $L$ so there exist constants $c>s$ such that
+$
+x \in L \implies q_x \ge c
+$ and
+$
+x \notin L \implies q_x \le s
+$.
+Hence, computing $q_x$ gives an algorithm for deciding whether or not $x \in L$, so $q_x \in \PSPACE$ implies $L \in \PSPACE$. \\
+
+We proceed to show that $q_x \in \PSPACE$ by the following analysis.
+
+\begin{lemma}
+\label{lem:qx-red}
+    $P^* \in \PSPACE \implies q_x \in \PSPACE$
+\end{lemma}
+
+\begin{proof} The acceptance probability $q_x$ is maximized by the optimal prover strategy $P^*$ so:
+\[
+q_x = \frac{\sum_{r \in R} d(x, r)}{|R|},
+\]
+where $d(x, r)$ is the decision of the verifier $V(x;r)$ when interacting with $P^*$.
+
+Fix some randomness $r$. We proceed to show that $d(x, r)$ is computable in polynomial space.
+
+Indeed, $d(x, r)$ is determined by simulating the entire interaction between
+        $V(x; r)$ and $P^*$:
+        \[
+            a_1^* = P^*(x, \bot), \quad b_1 = V(x, r, a_1^*), \quad
+            a_2^* = P^*(x, (a_1^*, b_1)), \quad b_2 = V(x, r, a_1^*, a_2^*), \quad \ldots,
+        \]
+        continuing for $k$ rounds.
+
+        Here, each value $a_j^*$ is a single call to $P^*$ which is assumed to be computable in polynomial space and each value of $b_j$ is a single evaluation of the polynomial-time verifier $V$ so computable in polynomial time and consequently polynomial space. There are $k$ such calls that are made so $d(x, r)$ is computable in polynomial space.
+
+        Further, $q_x$ is the average of $d(x, r)$ over all $r \in R$. Since $|R| \leq 2^{\poly(|x|)}$, we can compute this average by iterating over all $r \in R$ one at a time, maintaining a running sum in polynomial space, without ever storing more than one value of $d(x, r)$ at once.
+\end{proof}
+
+\begin{lemma}
+\label{lem:p-pspace}
+    $P^* \in \PSPACE$
+\end{lemma}
+
+\begin{proof}
+    Let $\mathrm{tr} = (a_1, b_1, \ldots, a_i, b_i)$ be a partial transcript of $i$ rounds. \\ Let $R[x, \mathrm{tr}]$ be the set of random strings $r$ consistent with $(x, \mathrm{tr})$:
+    \[
+            b_1 = V(x, r, a_1), \quad b_2 = V(x, r, a_1, a_2), \quad \ldots, \quad
+            b_i = V(x, r, a_1, \ldots, a_i)
+    \]
+
+We proceed by backwards induction on $i$.
+
+\textbf{Base Case.} $i = k-1$. In the final round, the optimal prover strategy chooses their final message $a_k$ to maximize the expected acceptance probability over all choices of random strings:
+    \[
+        P^*(x, \mathrm{tr}) = \operatorname*{arg\,max}_{a_k} \;
+        \mathop{\mathbb{E}}_{r \in R[x, \mathrm{tr}]} \bigl[V(x, r, a_1, \ldots, a_{k-1}, a_k)\bigr]
+    \]
+We can iterate over all messages $a_k$ and all random strings $r$ in polynomial space so $P^* \in \PSPACE$.
+
+\textbf{Inductive Case.} $i < k-1$. Suppose the inductive hypothesis holds for all partial transcripts of length larger than $i$ rounds.
+
+In this round, the optimal prover strategy chooses $a_{i+1}$ to maximize the expected acceptance probability when all subsequent messages are also played optimally:
+        \[
+            P^*(x, \mathrm{tr}) = \operatorname*{arg\,max}_{a_{i+1}} \;
+            \mathop{\mathbb{E}}_{r \in R[x, \mathrm{tr}]} \bigl[V(x, r, a_1, \ldots, a_i,
+            a_{i+1}, a_{i+2}^*, \ldots, a_k^*)\bigr],
+        \]
+        where $a_{i+2}^*, \ldots, a_K^*$ denote the optimal prover messages for the
+        extended transcript $(x, \mathrm{tr}, r, a_{i+1})$, computed recursively as:
+        \begin{align*}
+            &b_{i+1} = V(x, r, a_1, \ldots, a_i, a_{i+1}), \\
+            &a_{i+2}^* = P^*\bigl(x, (a_1, b_1, \ldots, a_i, b_i, a_{i+1}, b_{i+1})\bigr), \\
+            &b_{i+2} = V(x, r, a_1, \ldots, a_i, a_{i+1}, a_{i+2}^*), \\
+            &\quad\quad \,\vdots \\
+            &a_k^* = P^*\bigl(x, (a_1, b_1, \ldots, a_i, b_i, a_{i+1}, b_{i+1}, a_{i+2}^*,
+            b_{i+2}, \ldots, a_{k-1}^*, b_{k-1})\bigr)
+        \end{align*}
+
+        By the induction hypothesis, each of the above is computable in polynomial space since each call has a transcript longer than $i$ rounds. We can iterate over all messages $a_{i+1}$ and all random strings $r$ in polynomial space so $P^* \in \PSPACE$.
+\end{proof}
+
+Theorem~\ref{thm:ip-pspace} follows directly by combining Lemma~\ref{lem:qx-red} and ~\ref{lem:p-pspace}.
+
+\subsection{An Interactive Proof for $\TQBF$}
+
+We now proceed to show the reverse inclusion to see that the bound is tight:
+
+\begin{theorem}
+    \label{thm:pspace-ip}
+    $\PSPACE \subseteq \IP$
+\end{theorem}
+
+We consider the problem of \emph{true quantified boolean formula satisfiability} ($\TQBF$). \\ This problem is $\PSPACE$-complete.
+
+\begin{definition} A quantified boolean formula on variables $x_1, \ldots, x_n$ is a logical expression of
+    the form:
+    \[
+        Q_1 x_1 \, Q_2 x_2 \, \cdots \, Q_n x_n \; \phi(x_1, \ldots, x_n),
+    \]
+    where each $Q_i \in \{\forall, \exists\}$ is a quantifier and $\phi$ is a boolean formula over $x_1, \dots, x_n$.
+    A quantified boolean formula is fully quantified if every variable appearing in $\phi$ is bound by some $Q_i$. Thus, a fully quantified boolean formula contains no free variables and therefore evaluates unambiguously to $\mathsf{true}$ or $\mathsf{false}$.
+\end{definition}
+
+\begin{definition}
+\label{def:tqbf}
+Let $\psi = Q_1 x_1 \, Q_2 x_2 \, \cdots \, Q_n x_n \; \phi(x_1, \ldots, x_n)$ be a fully quantified boolean formula. We say $\psi$ is \emph{true}, written $\psi \equiv \mathsf{true}$, if it evaluates to $\mathsf{true}$ according to the usual semantics of $\forall$ and $\exists$, i.e.\ recursively:
+\[
+    Q_i x_i\, \psi'(x_i,\ldots)
+    \equiv \mathsf{true}
+    \iff
+    \begin{cases}
+        \psi'(0,\ldots) \equiv \mathsf{true} \ \text{ and } \ \psi'(1,\ldots) \equiv \mathsf{true} & \text{if } Q_i = \forall \\[4pt]
+        \psi'(0,\ldots) \equiv \mathsf{true} \ \text{ or } \ \ \psi'(1,\ldots) \equiv \mathsf{true} & \text{if } Q_i = \exists
+    \end{cases}
+\]
+Using this, we define the language:
+\[
+    \TQBF := \{\psi \mid \psi \text{ is a fully quantified boolean formula and } \psi \equiv \mathsf{true}\}
+\]
+\end{definition}
+
+\begin{remark}
+    Fixing the quantifier order to strictly alternate (i.e. rather than allowing an arbitrary sequence of quantifiers) is without loss of generality since consecutive quantifiers of the same type can always be merged into a single quantifier over a tuple of variables. We suppress this bookkeeping and treat the quantifier order as alternating through the rest of this section.
+\end{remark}
+
+\textbf{Extending the Arithmetization to $\TQBF$.}
+We now extend the arithmetization for $\#\SAT$ to $\TQBF$ by introducing arithmetic analogues of the universal quantifier and the existential quantifier. The key observation is that a quantified boolean variable ranges over only two possible values, so each quantifier can be viewed as a boolean operation over these two cases.
+
+\textbf{Arithmetizing $\forall$.} A universally quantified variable requires both assignments to satisfy the formula and therefore behaves like a conjunction:
+\[
+    \forall x_i \; \phi(\ldots, x_i, \ldots)
+    \;\equiv\;
+    \phi(\ldots, 0, \ldots)
+    \wedge
+    \phi(\ldots, 1, \ldots)
+\]
+Using the arithmetization $x \land y \mapsto x \cdot y$, we arithmetize this quantifier with the following operation:
+\[
+    \prod_{x_i} p(\ldots, x_i, \ldots)
+    \;:=\;
+    p(\ldots, 0, \ldots)
+    \cdot
+    p(\ldots, 1, \ldots).
+\]
+
+\textbf{Arithmetizing $\exists$.} An existentially quantified variable requires at least one assignment to satisfy the formula and therefore behaves like a disjunction:
+\[
+    \exists x_i \; \phi(\ldots, x_i, \ldots)
+    \;\equiv\;
+    \phi(\ldots, 0, \ldots)
+    \vee
+    \phi(\ldots, 1, \ldots)
+\]
+Using the refined arithmetization $x \vee y \;\mapsto\; x + y - xy$, we arithmetize this quantifier with the following operation:
+\[
+    \coprod_{x_i} p(\ldots, x_i, \ldots)
+    \;:=\;
+    1 -
+    \bigl(1 - p(\ldots, 0, \ldots)\bigr)
+    \bigl(1 - p(\ldots, 1, \ldots)\bigr)
+\]
+
+Replacing each quantifier in with the corresponding arithmetic operation yields an arithmetic expression that agrees with the original formula on boolean inputs. Thus, a fully quantified boolean formula
+$
+    \forall x_1 \, \exists x_2 \, \forall x_3 \, \cdots \, Q_n x_n
+    \;\;
+    \phi(x_1, \ldots, x_n)
+$
+arithmetizes to
+$
+    \prod_{x_1}
+    \coprod_{x_2}
+    \prod_{x_3}
+    \cdots
+    p(x_1, \ldots, x_n)
+$. Hence:
+
+\begin{corollary}
+    \label{cor:tqbf-red}
+    Let $\phi$ be a 3CNF formula with arithmetization $p$. Let
+    $\Phi := \forall x_1 \, \exists x_2 \cdots Q_n x_n \; \phi(x_1, \ldots, x_n)$ be the corresponding fully quantified boolean formula. Then:
+    \[
+        \prod_{x_1} \coprod_{x_2} \prod_{x_3} \cdots \; p(x_1, \ldots, x_n) \;=\;
+        \begin{cases}
+            1 & \text{if } \Phi \equiv \mathsf{true}, \\
+            0 & \text{if } \Phi \equiv \mathsf{false}
+        \end{cases}
+    \]
+\end{corollary}
+
+\subsubsection{Degree Reduction}
+
+We would like to construct a protocol for verifying claims of the form:
+\[
+    \prod_{x_1} \coprod_{x_2} \prod_{x_3} \cdots \; p(x_1,\ldots,x_n) = \gamma
+\]
+This problem closely resembles the sumcheck problem. Consequently, we might attempt to evaluate the expression recursively by peeling off an operator each round. For example, suppose that the outermost operator is a universal quantifier. Then, after fixing the remaining variables, the prover could send the univariate polynomial $p_1(X) := \prod_{x_2}\coprod_{x_3}\cdots p(X,x_2,\ldots,x_n)$. The verifier would then check that $p_1(0)\cdot p_1(1) =  \gamma$, sample a random field element $w_1$, and recurse on $p_1(w_1)$ as in the sumcheck protocol.
+
+Unfortunately, this approach does not give an efficient protocol. The problem is that, unlike summation, multiplication can increase the degree of the polynomial. For instance, if $p$ has degree $d$ in the variable $x_2$, then the polynomial $p(X,0,\ldots)\cdot p(X,1,\ldots)$ may have degree as large as $2d$ in $X$. Furthermore, repeating this process over multiple rounds of alternating quantifiers causes the degree to grow exponentially. In particular, after $n-1$ rounds the degree of the resulting polynomial may be as large as $2^{n-1}\cdot 3m$. The prover would therefore have to send exponentially long polynomials, making the protocol infeasible.
+
+Observe that the degree of a polynomial only matters when it is evaluated over the entire field. In this setting, however, variables are restricted to boolean inputs. For boolean values, we have $x^k=x$ for every $k\geq 1$. Therefore, we can reduce the degree of the polynomial without changing its value. This allows us to avoid the exponential degree growth described above.
+
+\begin{definition}
+For a variable $x_i$, define the degree-reduction operator $\nabla_{x_i}$ to be the operation that replaces every monomial containing $x_i^k$ with $k>1$ with $x_i$ in place of $x_i^k$. Equivalently, $\nabla_{x_i}$ reduces the degree of $x_i$ in every monomial to at most $1$.
+\end{definition}
+
+\begin{definition}
+A polynomial $q \in \mathbb{F}[X_1,\ldots,X_n]$ is multilinear if it has
+individual degree at most $1$ in each variable, i.e.\ no monomial of $q$ contains
+$X_i^k$ for any $k > 1$. Thus, applying $\nabla_{x_i}$ enforces multilinearity in
+the variable $x_i$.
+\end{definition}
+
+After evaluating the quantifier over $x_i$, the resulting polynomial may have
+degree greater than one in the variables $x_1,\ldots,x_i$. Applying
+$\nabla_{x_1}\cdots\nabla_{x_i}$ restores multilinearity in every variable that
+has appeared so far without changing the value of the quantified expression. Hence:
+
+\begin{corollary}
+\label{cor:tqbf-nabla-red}
+ Let $\phi$ be a 3CNF formula with arithmetization $p$. Let
+    $\Phi := \forall x_1 \, \exists x_2 \cdots Q_n x_n \; \phi(x_1, \ldots, x_n)$ be the corresponding fully quantified boolean formula. Then:
+\[
+    \Phi \in \TQBF
+    \iff
+    \prod_{x_1} \nabla_{x_1} \coprod_{x_2} \nabla_{x_1}\nabla_{x_2} \prod_{x_3} \nabla_{x_1}\nabla_{x_2}\nabla_{x_3} \cdots\; p(x_1,\ldots,x_n) = 1
+\]
+\end{corollary}
+
+\subsubsection{Shamir's Protocol}
+
+\emph{Shamir's protocol} is a general-purpose interactive proof for verifying the value of an alternating sequence of arithmetized quantifiers applied to a multivariate polynomial over the boolean hypercube, while maintaining low degree through intermediate degree reduction. This is exactly the primitive to which $\TQBF$ was reduced in Corollary~\ref{cor:tqbf-nabla-red}.
+
+\begin{theorem}
+\label{thm:shamir}
+    Let $p \in \mathbb{F}[X_1,\dots,X_n]$, and for each $i \in [n]$ let $Q_i \in \left\{\prod_{x_i}, \coprod_{x_i}\right\}$. \\
+    Shamir's protocol is an interactive proof for verifying claims of the form:
+    \[
+        Q_1 \, \nabla_{x_1} \, Q_2 \, \nabla_{x_1}\nabla_{x_2} \, Q_3 \, \cdots \, \nabla_{x_1}\cdots\nabla_{x_{n-1}} \, Q_n \; p(x_1,\ldots,x_n) = \gamma
+    \]
+\end{theorem}
+
+\bigskip
+
+\begin{algorithm}[Shamir's Protocol]
+\label{ip:shamir}
+We describe an interactive proof system $(P_{sh}, V_{sh})$ for this claim on instance $x = (\mathbb{F}, n, \gamma, p)$:
+
+\begin{enumerate}[leftmargin=1.5em, topsep=3pt, itemsep=5pt]
+    \item \textbf{Round $j = 1,\dots,k$.} Let $O_j$ denote the next operator in the expression, acting on variable $x_i$. \\ $P_{sh}$ sends:
+    \[
+p_j(X) := \big(O_{j+1} \circ O_{j+2} \circ \cdots \circ O_k\big)\Big[\,p(w_1,\dots,w_{i-1},X,x_{i+1},\dots,x_n)\,\Big]
+\]
+
+    $V_{sh}$ checks that $\tilde p_j$ is consistent with $\gamma_{j-1}$:
+    \[
+\gamma_{j-1} \overset{?}{=}
+\begin{cases}
+\tilde p_j(0)\cdot \tilde p_j(1) & \text{if } O_j = \prod_{x_i}, \\[10pt]
+1-\big(1-\tilde p_j(0)\big)\big(1-\tilde p_j(1)\big) & \text{if } O_j = \coprod_{x_i}, \\[10pt]
+(\nabla_{x_i}\tilde p_j)(w_i^{\mathrm{old}}) & \text{if } O_j = \nabla_{x_i}, \\
+\end{cases}
+\]
+where $w_i^{\mathrm{old}}$ denotes the previously sampled value of $x_i$.
+
+    Then $V_{sh}$ samples $w_i \gets \mathbb{F}$ and sends $w_i$ to $P_{sh}$. Furthermore, $V_{sh}$ sets $\gamma_j := \tilde p_j(w_i)$.
+
+    \item \textbf{Final Round.} $V_{sh}$ queries $p(w_1,\dots,w_n)$ and accepts iff $p(w_1,\dots,w_n) \overset{?}{=} \gamma_k$.
+\end{enumerate}
+\end{algorithm}
+
+\textbf{Round schedule.} Group the $k = \frac{n^2+3n}{2}$ rounds into \emph{blocks} $i = 1,\dots,n$, where block $i$ processes the variable $x_i$. Block $i$ consists of: a \emph{quantifier round} $Q_i$ applying either $\prod_{x_i}$ or $\coprod_{x_i}$, a \emph{reduction round} $R_i^{(0)}$ applying $\nabla_{x_i}$, and $i-1$ \emph{re-reduction rounds} $R_i^{(1)}, \dots, R_i^{(i-1)}$ applying $\nabla_{x_1},\dots,\nabla_{x_{i-1}}$.
+
+Block $i$ therefore has $i+1$ rounds, so:
+\[
+\sum_{i=1}^n (i+1) = n + \binom{n+1}{2} = \frac{n^2+3n}{2} = k
+\]
+
+The following \emph{degree invariant} will be used in the analysis of the protocol.
+
+\begin{lemma}
+\label{lem:deg-invariant}
+At the start of block $i$, the polynomial $p$ satisfies:
+\begin{itemize}
+    \item $\deg_{x_j}(p) \le 1$ for all $j < i$
+    \item $\deg_{x_i}(p) \le 3m$.
+\end{itemize}
+\end{lemma}
+
+\begin{proof}
+    We proceed by induction on $i$.
+
+    \textbf{Base Case.} $i = 1$.  Proposition~\ref{prop:unsat-mod-q} gives $\deg_{x_i}(p) \le 3m$.
+
+    \smallskip
+    \smallskip
+    \textbf{Inductive Case.} Assume the invariant holds entering block $i$. We show it holds entering block $i+1$.
+
+    \smallskip
+
+During the \emph{quantifier round} $Q_i$, the polynomial is evaluated at
+$x_i=0$ and $x_i=1$ and recombined as either $f_0f_1$ or $1-(1-f_0)(1-f_1)$. By the induction hypothesis, every previously processed variable $x_j$ for $j < i$ has individual degree at most $1$ so subadditivity of individual degree under products implies that each such variable now has degree at most $2$.
+
+The subsequent \emph{reduction rounds} $R_i^{(0)}, \dots, R_i^{(i-1)}$ reduce the degree of $x_1,\dots,x_i$ back to at most $1$. Furthermore, since every operation in block $i$ acts only on variables $x_1,\dots,x_i$, the degree of every unprocessed variable, including $x_{i+1}$, is unchanged and thus remains at most $3m$.
+
+Therefore, the invariant holds at the start of block $i+1$.
+\end{proof}
+
+\begin{corollary}
+\label{cor:round-degree}
+Let $p_j$ denote the polynomial sent in round $j$ of block $i$. Then:
+\[
+\deg(p_j) \le
+\begin{cases}
+3m & \text{if round } j \text{ is the quantifier round } Q_i, \\
+2 & \text{if round } j \text{ is a reduction round } R_i^{(0)}, \dots,  R_i^{(i-1)}
+\end{cases}
+\]
+\end{corollary}
+
+\begin{proof}
+The polynomial sent in the \emph{quantifier round} $Q_i$ has degree at most $3m$. Immediately afterward, every variable awaiting reduction has individual degree at most $2$. Each of the \emph{reduction rounds} $R_i^{(0)}, \dots, R_i^{(i-1)}$ sends the current polynomial as a univariate polynomial in the variable being reduced so every such polynomial has degree at most $2$.
+\end{proof}
+
+\begin{remark}
+The protocol runs for $\frac{n(n+3)}{2}$ rounds, organized into $n$ blocks. In each round, the prover sends a univariate polynomial of degree at most $3m$ if it is a quantifier round and a univariate polynomial of degree at most $2$. Thus, the total communication is
+$
+O\!\left(n^2 \cdot nm\right)
+$
+field elements. Moreover, the verifier never compares the two multivariate polynomials over the entire domain. Instead, it performs only local consistency checks along univariate restrictions, recursively reducing the dimension until only a single evaluation of the original polynomial remains.
+\end{remark}
+
+We now proceed to the analysis of the protocol.
+
+\begin{proof}
+We verify completeness and soundness for Algorithm~\ref{ip:shamir}.
+
+\medskip
+\textbf{Completeness.} Suppose the claim entering round $j$ within block $i$ is correct, i.e.
+\[
+\bigl[O_j\cdots O_k\,p\bigr](w_1,\ldots,w_{i-1},x_i,\ldots,x_n) = \gamma_{j-1}
+\]
+Then we have the following cases: \\
+
+\textbf{Case 1.} Suppose $O_j=\prod_{x_i}$. Then:
+\[
+p_j(0)\,p_j(1)
+=\prod_{x_i}\bigl[O_{j+1}\cdots O_k\,p\bigr](w_1,\ldots,w_{i-1},x_i,\ldots,x_n)
+=\gamma_{j-1}
+\]
+\textbf{Case 2.} Suppose $O_j=\coprod_{x_i}$. Then:
+\[
+1-(1-p_j(0))(1-p_j(1))
+=\coprod_{x_i}\bigl[O_{j+1}\cdots O_k\,p\bigr](w_1,\ldots,w_{i-1},x_i,\ldots,x_n)
+=\gamma_{j-1}
+\]
+\textbf{Case 3.} Suppose $O_j=\nabla_{x_i}$. Then:
+\[
+(\nabla_X p_j)(w_i^{\mathrm{old}})
+=\nabla_{x_i}\bigl[O_{j+1}\cdots O_k\,p\bigr](w_1,\ldots,w_i^{\mathrm{old}},\ldots,x_n)
+=\gamma_{j-1}
+\]
+
+Thus, the consistency check succeeds. The verifier then samples $w_i$ and sets $\gamma_j:=p_j(w_i)$, which is exactly the value of the claim entering round $j+1$ with $x_i$ fixed to $w_i$ (or after degree reduction). Hence the claim entering round $j+1$ is also correct.
+
+Now, since the initial claim is equal to $\gamma$, induction on the rounds $j$ shows that every subsequent claim is correct. Thus, every consistency check succeeds. The verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Fix a round $j$ within block $i$ at which the entering claim is incorrect:
+\[
+\bigl[O_j\cdots O_k\,p\bigr](w_1,\ldots,w_{i-1},x_i,\ldots,x_n) \neq \gamma_{j-1}
+\]
+
+Let $p_j$ be the honest polynomial for this round. Let $\tilde p_j$ be the polynomial actually sent.
+
+Suppose $\tilde{p}_j \equiv p_j$. Then:
+\[
+    \bigl[O_j\cdots O_k\, \tilde p\bigr](w_1,\ldots,w_{i-1},x_i,\ldots,x_n) = \bigl[O_j\cdots O_k\,p\bigr](w_1,\ldots,w_{i-1},x_i,\ldots,x_n) \neq \gamma_{j-1}
+\]
+So the verifier rejects with probability $1$.
+
+Otherwise, suppose $\tilde{p}_j \not\equiv p_j$. Then:
+\[
+    \Pr_{w_i \gets \mathbb{F}}\bigl[\tilde{p}_j(w_i) = p_j(w_i)\bigr] \leq \frac{\text{deg}(p_j)}{|\mathbb{F}|}
+\]
+
+
+Note that $\tilde p_j\not\equiv p_j$ implies that $\tilde p_j-p_j$ is a nonzero polynomial with degree at most $\deg(p_j)$ so the above bound follows directly from Lemma~\ref{lem:poly-identity}.
+
+Thus, if the claim entering round $j$ is false, then, the probability that the protocol proceeds to round $j+1$ is at most $\deg(p_j)/|\mathbb F|$. Applying a union bound over all $k$ rounds gives:
+\[
+\Pr_{r}\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr] \le \sum_{j=1}^k \frac{\text{deg}(p_j)}{|\mathbb F|}
+\]
+
+By Corollary~\ref{cor:round-degree}, we have the following:
+\[
+\deg(p_j) \le
+\begin{cases}
+3m & \text{if round } j \text{ is the quantifier round } Q_i, \\
+2 & \text{if round } j \text{ is a reduction round } R_i^{(0)}, \dots,  R_i^{(i-1)}
+\end{cases}
+\]
+
+There are $n$ quantifier rounds and $\binom{n+1}{2}$ reduction rounds as seen in the round schedule. Therefore:
+\[
+\Pr_{r}\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr]
+\le n\cdot\frac{3m}{|\mathbb F|} + \binom{n+1}{2}\cdot\frac2{|\mathbb F|}
+= \frac{3mn+n(n+1)}{|\mathbb F|}
+= \frac{3mn+n^2+n}{|\mathbb F|}
+\]
+This is negligible for $|\mathbb F|$ sufficiently large relative to $m,n$.
+\end{proof}
+
+\subsubsection{The Complete Protocol}
+
+\begin{algorithm}[IP for $\TQBF$]
+    We describe an interactive proof system $(P, V)$ for $\TQBF$ on instance $x = (\Phi, n, m)$:
+    \begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=5.7cm,
+        align=left,
+        inner sep=6pt
+    },
+    scbox/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=13.5cm,
+        align=left,
+        inner sep=8pt
+    }
+]
+
+% ---- Top row: Prover and Verifier ----
+\node[box] (prover) {
+    \textbf{$P(\Phi)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Round 1:}\\
+    Choose prime $q \in \mathbb{N}$ such that\\
+    $3m \cdot 2^n < q < 2^{\mathsf{poly}(m,n)}$\\[6pt]
+    \textbf{Round 2:}\\
+    Compute $p := \mathsf{ARITH}(\phi, \mathbb{F}_q)$\\
+    Run $P_{sh}(\mathbb{F}_q, n, 1, p)$
+};
+
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V(\Phi)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Round 1:}\\
+    Accept $q$ iff prime and $3m \cdot 2^n < q < 2^{\mathsf{poly}(m,n)}$\\[6pt]
+    \textbf{Round 2:}\\
+    Compute $p := \mathsf{ARITH}(\phi, \mathbb{F}_q)$\\
+    Run $V_{sh}^{\,p}(\mathbb{F}_q, n, 1)$
+};
+
+% ---- Arrow: q passed from P to V ----
+\draw[->] ([yshift=8pt]prover.east) -- node[above]{\large $q$}
+          ([yshift=8pt]verifier.west);
+
+% ---- Shamir box below, spanning both ----
+\node[scbox, below=1.4cm of $(prover.south)!0.5!(verifier.south)$] (shamir) {
+    \centering
+    \textbf{Shamir's Protocol}\\[4pt]
+    $\displaystyle \prod_{x_1} \nabla_{x_1} \coprod_{x_2} \nabla_{x_1}\nabla_{x_2} \prod_{x_3} \cdots \; p(x_1,\dots,x_n) \overset{?}{=} 1$
+    \vspace{6pt}
+    \begin{center}
+    \begin{minipage}{0.45\linewidth}
+    \centering $P_{sh}(\mathbb{F}_q,n,1,p)$
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.45\linewidth}
+    \centering $V_{sh}^{\,p}(\mathbb{F}_q,n,1)$
+    \end{minipage}
+    \end{center}
+};
+
+\draw[->] (prover.south) -- (shamir.north -| prover);
+\draw[->] (verifier.south) -- (shamir.north -| verifier);
+
+\end{tikzpicture}
+\caption{Interactive Proof for $\TQBF$.}
+\end{figure}
+\end{algorithm}
+
+\begin{proof}
+    This result follows directly from Corollary~\ref{cor:tqbf-nabla-red} and Theorem~\ref{thm:shamir}.
+\end{proof}
+
+\begin{remark}
+    We have seen an interactive proof system for $\TQBF$, so $\TQBF \in \IP$. \\ Furthermore, $\TQBF$ is $\PSPACE$-complete so $\PSPACE \subseteq \IP$. Hence:
+
+\begin{theorem}
+$\IP = \PSPACE$
+\end{theorem}
+\end{remark}
+
+\section{Doubly-Efficient Interactive Proofs}
+
+We have measured the cost of an interactive proof system solely in terms of the \emph{efficiency of the verifier}. This is consistent with the definition of an interactive proof as the prover is assumed to be computationally unbounded. However, when considering the feasibility of these protocols, the \emph{efficiency of the prover} becomes equally important.
+
+\begin{example}
+Consider the honest prover from the sumcheck protocol $P_{sc}$. In order to compute even only the round-$1$ message, the prover must sum the arithmetized formula $p$ over $n-1$ boolean variables. Since each evaluation of $p$ takes time $|\phi|$, this requires $\mathrm{time}(P_{sc}) = \Omega\bigl(2^n \, |\phi|\bigr)$. Hence, the honest prover runs in exponential time, so the protocol is computationally infeasible for large instances.
+\end{example}
+
+The protocols developed so far therefore achieve verifier efficiency at the expense
+of prover efficiency. This motivates the search for \emph{doubly-efficient
+interactive proofs} in which the verifier remains significantly more efficient than performing the computation and the honest prover incurs only a small overhead over performing the underlying computation.
+
+\begin{definition}
+A doubly-efficient interactive proof for a language $L$ is an interactive
+proof system $(P,V)$ such that both the verifier and the honest
+prover run in polynomial time.
+\end{definition}
+
+This notion may initially seem too restrictive to be useful. The prover is now a polynomial-time algorithm so a polynomial-time verifier could simply simulate the prover instead of interacting with it. Consequently, doubly-efficient interactive proofs are only meaningful when the verifier is required to use substantially fewer computational resources than performing the underlying computation. This leads to the setting of \emph{delegation of computation}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=3cm,
+        align=center,
+        minimum height=2.5cm,
+        inner sep=6pt
+    }
+]
+\node[box] (prover) {
+    \textbf{prover}\\[4pt]
+    $\poly(T,S)$
+};
+\node[box, right=3.5cm of prover] (verifier) {
+    \textbf{verifier}\\[4pt]
+    time $\ll T$\\
+    or\\
+    space $\ll S$
+};
+% Multiple bidirectional arrows stacked vertically
+\draw[->] ([yshift=18pt]prover.east) -- ([yshift=18pt]verifier.west);
+\draw[<-] ([yshift=6pt]prover.east) -- ([yshift=6pt]verifier.west);
+\draw[->] ([yshift=-6pt]prover.east) -- ([yshift=-6pt]verifier.west);
+\draw[<-] ([yshift=-18pt]prover.east) -- ([yshift=-18pt]verifier.west);
+% Vertical dots indicating more rounds
+\node at ($(prover.east)!0.5!(verifier.west) + (0,-30pt)$) {$\vdots$};
+% Labels beneath
+\node[below=4pt of prover] {\textit{powerful server}};
+\node[below=4pt of verifier] {\textit{weak client}};
+\end{tikzpicture}
+\caption{Delegation of Computation.}
+\label{fig:delegation}
+\end{figure}
+
+We proceed to present a doubly-efficient interactive proof for \emph{layered arithmetic circuits}.
+
+\subsection{Layered Arithmetic Circuits}
+
+
+\begin{definition}
+A layered arithmetic circuit $C : \mathbb{F}^n \to \mathbb{F}$ of size $S$ and
+depth $D$ (with $n \leq S$) consists of $D+1$ layers of gates, where:
+\begin{itemize}
+   \item \textbf{Layer $0$} consists of a single output gate.
+
+   \item \textbf{Layers $1,\dots,D-1$} each consist of $S$ gates, indexed by $[S]$.
+
+   \item \textbf{Layer $D$} consists of $n$ input gates, indexed by $[n]$.
+\end{itemize}
+
+For each $i = 1,\dots,D$, the wiring predicates $\mathrm{add}_i, \mathrm{mul}_i$ describe the gates in layer $i-1$ in terms of their children in the next layer $i$, i.e.
+\[\mathrm{add}_i, \mathrm{mul}_i :
+\begin{cases}
+[1] \times [S]^2 \to \{0,1\}, & i = 1, \\[10pt]
+[S] \times [S]^2 \to \{0,1\}, & 1 < i < D, \\[10pt]
+[S] \times [n]^2 \to \{0,1\}, & i = D,
+\end{cases}\]
+where, for $a,b,c$ in the appropriate ranges:
+\begin{itemize}
+    \item $\mathrm{add}_i(a,b,c)=1$ says gate $a$ in layer $i-1$
+    is an addition gate with children $b,c$ in layer $i$
+    \item $\mathrm{mul}_i(a,b,c)=1$ says gate $a$ in layer $i-1$
+    is a multiplication gate with children $b,c$ in layer $i$
+\end{itemize}
+Thus, the circuit $C$ is fully specified by the collection of wiring predicates $[(\mathrm{add}_i, \mathrm{mul}_i)]_{i=1,\ldots,D}$.
+\end{definition}
+
+\begin{definition}
+Given an input $z \in \mathbb{F}^n$, evaluating the circuit on $z$ defines a collection of value functions:
+\[
+V_i :
+\begin{cases}
+[1] \to \mathbb{F}, & i = 0, \\[10pt]
+[S] \to \mathbb{F}, & i = 1,\ldots,D-1, \\[10pt]
+[n] \to \mathbb{F}, & i = D,
+\end{cases}
+\]
+where the value function is defined by layer as follows:
+\begin{itemize}
+    \item \textbf{Layer} $D$ input specifies the value of the input gates by $V_D(a) = z_a$ for $a \in [n]$
+    \item \textbf{Layers} $i = 1,\ldots,D-1$ specifies the value of each gate $a$ in layer $i-1$ recursively from the values of their children in layer $i$ according to the wiring predicates:
+\[
+V_{i-1}(a) \;=\; \sum_{b,c \in [S]} \Big(
+\mathrm{add}_i(a,b,c)\,\big(V_i(b) + V_i(c)\big)
+\;+\;
+\mathrm{mul}_i(a,b,c)\, V_i(b)\, V_i(c)
+\Big)
+\]
+    \item \textbf{Layer} 0 specifies the value of the output gate by $V_0(1) = C(z)$
+\end{itemize}
+\end{definition}
+
+\begin{remark}
+For notational simplicity, we assume that the circuit $C$ consists of a single gate type $g : \mathbb{F}^2 \to \mathbb{F}$ with wiring predicates
+$\mathrm{wp}_1, \ldots, \mathrm{wp}_D$. Thus, we represent $C$ by the sequence of wiring predicates $(\mathrm{wp}_1, \ldots, \mathrm{wp}_D)$. The extension to circuits with multiple gate types, e.g. addition gates and multiplication gates, is straightforward and only requires introducing separate wiring predicates for each gate type. Furthermore, the recursive case for the value function becomes:
+\[
+V_{i-1}(a) \;=\; \sum_{b,c \in [S]}
+\mathrm{wp}_i(a,b,c) \,
+    g\bigl(V_{i}(b),V_{i}(c)\bigr)
+\]
+
+\end{remark}
+
+We seek a \emph{doubly-efficient interactive proof} for layered arithmetic circuits in which the verifier performs only $\poly\log(S)$ work per circuit layer. This immediately excludes arbitrary circuit families since an arbitrary circuit with $S$ gates may have a wiring requiring $\Omega(S)$ bits to describe, so evaluating the entire wiring predicate $\mathrm{wp}_i$ at even a single point could require reading the entire circuit description, violating the polylogarithmic time bound. We therefore restrict attention to \emph{uniform} circuit families, whose wiring can be generated algorithmically rather than stored explicitly.
+
+\begin{definition}
+    A circuit family $\{C_n\}_{n \in \mathbb{N}}$ is $S$-space uniform if there exists a machine $M$ such that $M(1^n) = C_n$ and $M$ runs in space $O(S(n))$.
+\end{definition}
+
+\begin{example}
+The circuit family computing the Fast Fourier Transform is an example of a
+log-space uniform family, i.e.\ $S(n) = O(\log n)$. For input length $n = 2^k$, the FFT circuit $C_n$ consists of $k = \log n$ layers arranged in the familiar
+"butterfly" pattern: layer $i$ combines pairs of wires at distance $2^i$ using a
+constant number of additions and multiplications (by fixed roots of unity), and
+the wire permutation connecting consecutive layers is determined by a simple,
+explicit rule (bit-reversal on $\log n$-bit indices). A machine $M$ can therefore
+output a description of $C_n$ by iterating over $O(\log n)$ layers and, within each layer, over $O(\log n)$-bit wire indices, computing which gates to connect via bit operations on the indices. Since $M$ only needs to store a constant number of $O(\log n)$-bit counters/indices at any time, it runs in space $O(\log n)$, so
+$\{C_n\}_{n \in \mathbb{N}}$ is $\log$-space uniform.
+\end{example}
+
+\begin{theorem}
+\label{thm:bounded-depth-delegation}
+    Suppose $L$ is decidable by a family of $O(\log S)$-space uniform circuits of size $S$ and depth $D$. Then there exists a public-coin doubly-efficient interactive proof $(P,V)$ for $L$
+such that:
+    \begin{itemize}
+        \item the prover runs in time $\poly(S)$
+        \item the verifier runs in time $(n + D) \cdot \poly\log(S)$ and space
+        $O(\log S)$
+        \item the total communication (and number of rounds) is $D \cdot \poly\log(S)$
+    \end{itemize}
+\end{theorem}
+
+\begin{remark}
+The proof of Theorem~\ref{thm:bounded-depth-delegation} is quite technical. We
+present only its core component: a simplified ``bare-bones'' protocol. It is
+identical to the full construction except that the verifier is given oracle access
+to the circuit topology, which it queries only $O(D)$ times. This allows us to avoid the technicalities of circuit uniformity while preserving the central ideas of the protocol. Consequently, we do not prove the theorem in its full generality. Nevertheless, the bare-bones protocol captures essentially all of the computation performed by practical implementations of the GKR protocol. The additional machinery needed to remove the oracle assumption affects only a small part of the overall construction.
+\end{remark}
+
+\subsection{Arithmetizing The Circuit}
+
+A boolean formula can be arithmetized to a single low-degree polynomial because formulas do not reuse intermediate values. An arithmetic circuit, on the other hand, derives its efficiency from this reuse: expanding a circuit into an equivalent formula or the \emph{arithmetized polynomial of such a formula} duplicates every reused sub-computation which can lead to an exponential increase in size relative to the original circuit. This approach is infeasible for a verifier whose running time is restricted to $\poly\log(S)$ per layer. The key insight of the GKR protocol is therefore to preserve the layered structure of the circuit. Hence, instead of representing the entire computation by a single polynomial, the protocol represents the values of each layer by their low-degree extension and uses the circuit wiring to derive polynomial identities relating consecutive layers. This preserves the compact circuit representation while still enabling efficient algebraic verification.
+
+\begin{definition}
+Let $H \subseteq \mathbb{F}$ be a domain. Given a function $f : H \to \mathbb{F}$, a polynomial $p \in \mathbb{F}[X]$ is an extension of $f$ if $p|_H \equiv f$, i.e.\ $p(\alpha) = f(\alpha)$ for every $\alpha \in H$. Every such $f$ admits extensions of arbitrarily high degree, but among these there is a unique extension of minimal degree, i.e. degree at most $|H|$, given by:
+\[
+    p(X) = \sum_{\alpha \in H} f(\alpha) \cdot L_{H,\alpha}(X), \qquad
+    L_{H,\alpha}(X) := \prod_{\beta \in H \setminus \{\alpha\}} \frac{X - \beta}{\alpha
+    - \beta}
+\]
+where the polynomials $\{L_{H,\alpha}(X)\}_{\alpha \in H}$ are the lagrange
+polynomials for $H$.
+
+The multivariate case is a direct extension of the above. Given a function $f : H^n \to \mathbb{F}$, a polynomial $p \in \mathbb{F}[X_1, \ldots, X_n]$ is an extension of $f$ if $p|_H \equiv f$. Among all such extensions, there is a unique extension with minimal individual degree, i.e. degree at most $|H|$, given by:
+\begin{align*}
+     p(X_1, \ldots, X_n) &:= \sum_{\alpha_1, \ldots, \alpha_n \in H} f(\alpha_1, \ldots,  \alpha_n) \cdot L_{H^n, (\alpha_1,\ldots,\alpha_n)}(X_1, \ldots, X_n) \\
+     &= \sum_{\alpha_1, \ldots, \alpha_n \in H} f(\alpha_1, \ldots, \alpha_n) \cdot
+    \prod_{i \in [n]} L_{H, \alpha_i}(X_i),
+\end{align*}
+i.e.\ the tensor product of the univariate lagrange polynomials in each coordinate.
+
+We say $p$ is a low-degree extension of $f$ if additionally it has low degree relative to the size $|H|^n$ of the domain.
+\end{definition}
+\smallskip
+\begin{example}
+Recall the arithmetization used for $\#\SAT$, i.e. a boolean formula $\phi(x_1,\ldots,x_n)$ is arithmetized into a polynomial $p \in \mathbb{F}[X_1,\ldots,X_n]$ by the following substitutions:
+\[ \lnot x \mapsto 1-x, \qquad \ x \wedge y \mapsto xy, \qquad \ x \vee y \mapsto x+y-xy\]
+Taking $H = \{0,1\}$ and viewing as a function $\phi : H^n \to \{0,1\} \subseteq \mathbb{F}$, the polynomial $p$ is a low-degree extension of $\phi$ since $p$ agrees with $\phi$ on all of $H^n$, and its degree grows only linearly in $|\phi|$, which is exponentially smaller than the $2^n$ size of the truth table of $\phi$.
+\end{example}
+
+We proceed to use this to arithmetize the circuit.
+
+\smallskip
+
+Fix $H \subseteq \mathbb{F}$ with $|H| = \log S$. \\
+Set $m := \log S/\log|H|$ and $m_{\mathrm{in}} := \log n/\log|H|$ so $[S] \cong H^m$ and $[n] \cong H^{m_{\mathrm{in}}}$.
+
+\smallskip
+
+Recall that the value functions are defined as:
+\[
+V_{i-1}(a) \;=\; \sum_{b,c \in [S]}
+\mathrm{wp}_i(a,b,c) \,
+    g\bigl(V_{i}(b),V_{i}(c)\bigr)
+\]
+We proceed to construct low-degree extensions of these value functions.
+
+The input layer can be directly interpolated as follows:
+\[
+    \widehat{V}_D:\mathbb{F}^{m_{\mathrm{in}}}\to\mathbb{F}
+    \qquad
+    \widehat{V}_D(X)
+    :=
+    \sum_{a\in H^{m_{\mathrm{in}}}}
+    z_a\,L_{H^{m_{\mathrm{in}}},a}(X)
+\]
+For the remaining layers $i = 0,\ldots,D-2$, we extend the recursive definition of the value function by simultaneously interpolating over $a$ and summing over $b,c$:
+\begin{align*}
+    \widehat{V}_i:\mathbb{F}^{m}\to\mathbb{F}
+    \qquad
+    \widehat{V}_i(X)
+    &:=
+    \sum_{a,b,c\in H^m}
+    \widehat{\mathrm{wp}}_{i+1}(a,b,c)\,
+    g\bigl(\widehat{V}_{i+1}(b),\widehat{V}_{i+1}(c)\bigr)\,
+    L_{H^m,a}(X) \\
+    &= \sum_{a\in H^m} \left(\sum_{b,c\in H^m} \widehat{\mathrm{wp}}_{i+1}(a,b,c)\, g\bigl(\widehat{V}_{i+1}(b),\widehat{V}_{i+1}(c)\bigr)\right) \cdot L_{H^m,a}(X)
+\end{align*}
+
+\begin{remark}
+The term $L_{H^m,a}(X)$ is a low-degree polynomial in $X$ for each fixed $a \in H^m$, but it is not a low-degree polynomial in the index $a \in H^m$ itself. This means that if we want to apply sumcheck by treating $a$ as the summation variable, we need this term to be a low-degree extension in $a$ as well as in $X$. \\
+We therefore define:
+\[
+    I_{H^m}(X,Y) := \prod_{i=1}^m \sum_{\alpha \in H} L_{H,\alpha}(X_i)\, L_{H,\alpha}(Y_i),
+\]
+which agrees with $L_{H^m,a}(X)$ whenever $Y = a \in H^m$, but , unlike $L_{H^m,a}(X)$, it is a well-defined low-degree polynomial in $Y$ over all of $\mathbb{F}^m$. Going forward, we replace $L_{H^m,a}(X)$ with $I_{H^m}(X,a)$.
+\end{remark}
+
+\subsection{Iterated Sumcheck}
+
+We can now use the sumcheck protocol to reduce a claim about layer $i$ to a claim about layer $i+1$
+
+Suppose the verifier holds a claim of the form $\widehat{V}_i(r) = v$ for some point $r \in \mathbb{F}^m$. Then:
+\[
+    v \;=\; \widehat{V}_i(r) \;=\; \sum_{b,c \in H^m} \widehat{\mathrm{wp}}_{i+1}(r,b,c)\, g\bigl(\widehat{V}_{i+1}(b), \widehat{V}_{i+1}(c)\bigr)
+\]
+This is exactly an instance of the sumcheck protocol since this is the sum of a polynomial over $H^{2m}$.
+
+Define:
+\[
+    f_r(b,c) := \widehat{\mathrm{wp}}_{i+1}(r,b,c)\, g\bigl(\widehat{V}_{i+1}(b), \widehat{V}_{i+1}(c)\bigr)
+\]
+
+Running sumcheck on $f_r$ reduces the claim to a single evaluation $f_r(b^*,c^*) = w$ at some random point $(b^*,c^*) \in \mathbb{F}^m \times \mathbb{F}^m$. We know that the verifier can independently evaluate $\widehat{\mathrm{wp}}_{i+1}(r,b^*,c^*)$ in $\poly\log(S)$ time since the wiring predicate is assumed to be succinctly computable. \\ It therefore only remains to verify that:
+
+\[
+    w / \widehat{\mathrm{wp}}_{i+1}(r,b^*,c^*)
+    \;\overset{?}{=}\; g\bigl(\widehat{V}_{i+1}(b^*), \widehat{V}_{i+1}(c^*)\bigr)
+\]
+
+This requires the values $\widehat{V}_{i+1}(b^*)$ and $\widehat{V}_{i+1}(c^*)$, which the verifier cannot compute alone, since doing so would require knowing $V_{i+1}$ on all of $H^m$, i.e.\ evaluating the circuit itself. \\ Thus, the prover supplies the claimed evaluations:
+\[
+    v_b := \widehat{V}_{i+1}(b^*) \qquad v_c := \widehat{V}_{i+1}(c^*)
+\]
+The verifier can now check $ w / \widehat{\mathrm{wp}}_{i+1}(r,b^*,c^*) \overset{?}{=} g(v_b,v_c)$ but is left holding two new claims about layer $i+1$: \[\widehat{V}_{i+1}(b^*) = v_b  \qquad\widehat{V}_{i+1}(c^*) = v_c\]
+
+Here a difficulty arises: each reduction converts one claim about $\widehat{V}_i$ into two claims about $\widehat{V}_{i+1}$, so recursing naively yields $2^{D-i}$ claims by layer $D$, i.e. exponential in $D$. Thus, in order to preserve the $\poly\log(S)$ bound, these two claims must be merged into a single claim about $\widehat{V}_{i+1}$ before recursing using only $\poly\log(S)$ work.
+
+\subsection{Claim Merging}
+
+Suppose the verifier holds the following new claims for $s, t \in \mathbb{F}$:
+\begin{align*}
+    \widehat{V}_{i+1}(s) = \sum_{a,b,c\in H^m} \widehat{\mathrm{wp}}_{i+2}(a,b,c)\cdot g\bigl(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c)\bigr)\cdot I_{H^m}(s,a) = \gamma \\
+    \widehat{V}_{i+1}(t) = \sum_{a,b,c\in H^m} \widehat{\mathrm{wp}}_{i+2}(a,b,c)\cdot g\bigl(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c)\bigr)\cdot I_{H^m}(t,a) = \delta
+\end{align*}
+These claims share the same summand $\widehat{\mathrm{wp}}_{i+2}(a,b,c)\cdot g(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c))$,
+differing only in the final factor. The verifier can exploit this shared factoring by sampling  $\alpha,\beta \in \mathbb{F}$ and taking the linear combination $\alpha\gamma+\beta\delta$:
+\begin{align*}
+    \alpha\gamma+\beta\delta
+    &= \alpha \sum_{a,b,c} \widehat{\mathrm{wp}}_{i+2}(a,b,c)\, g(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c))\, I_{H^m}(s,a)
+    + \beta \sum_{a,b,c} \widehat{\mathrm{wp}}_{i+2}(a,b,c)\, g(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c))\, I_{H^m}(t,a) \\
+    &= \sum_{a,b,c\in H^m} \widehat{\mathrm{wp}}_{i+2}(a,b,c)\cdot g\bigl(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c)\bigr)\cdot \Bigl[\alpha\, I_{H^m}(s,a) + \beta\, I_{H^m}(t,a)\Bigr] \\
+    &= \sum_{a,b,c\in H^m} \widehat{\mathrm{wp}}_{i+2}(a,b,c)\cdot g\bigl(\widehat{V}_{i+2}(b),\widehat{V}_{i+2}(c)\bigr)\cdot \ell_{i+1}(a) = \mu_{i+1}
+\end{align*}
+\textit{where} $\ell_{i+1}(a) := \alpha\, I_{H^m}(s,a) + \beta\, I_{H^m}(t,a)$ \emph{and} $\mu_{i+1} := \alpha\gamma+\beta\delta$.
+
+Since $I_{H^m}(s,\cdot)$ and $I_{H^m}(t,\cdot)$ each have individual degree at most $|H|-1$, so does $\ell_{i+1}$.
+
+\medskip
+
+\begin{definition}
+\label{def:layer-claim}
+Let $\ell:\mathbb{F}^m\to\mathbb{F}$ be a polynomial of individual degree at most $|H|-1$. Set $\mu\in\mathbb{F}$. \\ A claim $(\ell, \mu)$ for layer $i+1$ asserts that:
+\[
+    \sum_{a,b,c\in H^m} \widehat{\mathrm{wp}}_{i+1}(a,b,c)\cdot g\bigl(\widehat{V}_{i+1}(b),\widehat{V}_{i+1}(c)\bigr)\cdot \ell(a) = \mu
+\]
+\end{definition}
+
+\smallskip
+
+\begin{lemma}
+\label{lem:claim-merge}
+Let $(\ell_1,\mu_1)$ and $(\ell_2,\mu_2)$ be claims about layer $i+1$. \\ For $\alpha,\beta \in \mathbb{F}$, consider the combined claim $(\ell,\mu)$ where $\ell(a) := \alpha\,\ell_1(a) + \beta\,\ell_2(a)$ and $\mu := \alpha\mu_1+\beta\mu_2$.
+\begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+    \item[\textbf{Completeness.}] If $(\ell_1,\mu_1)$ and $(\ell_2,\mu_2)$ are satisfied, then $\Pr[(\ell,\mu) \text{ is satisfied}] = 1$
+    \item[\textbf{Soundness.}] If at least one of $(\ell_1,\mu_1)$ and $(\ell_2,\mu_2)$ is not satisfied, then $\Pr[(\ell,\mu) \text{ is satisfied}] \le 1/|\mathbb{F}|$
+\end{description}
+\end{lemma}
+
+\begin{proof}
+Define
+$f(a,b,c) := \widehat{\mathrm{wp}}_{i+1}(a,b,c)\cdot g\bigl(\widehat{V}_{i+1}(b),\widehat{V}_{i+1}(c)\bigr)$.
+
+Set:
+\[\nu_1 := \sum_{a,b,c\in H^m} f(a,b,c) \cdot \ell_1(a) \qquad \nu_2 := \sum_{a,b,c\in H^m} f(a,b,c)\cdot\ell_2(a)\]
+So the combined claim $(\ell, \mu)$ is satisfied if and only if:
+\[
+   \alpha\nu_1+\beta\nu_2 = \alpha\mu_1+\beta\mu_2 \; \iff \; \alpha(\nu_1-\mu_1)+\beta(\nu_2-\mu_2)=0
+\]
+
+\medskip
+\textbf{Completeness.} Suppose $(\ell_1,\mu_1)$ and $(\ell_2,\mu_2)$ are satisfied, i.e.\ $\nu_1=\mu_1$ and $\nu_2=\mu_2$. Then: \\ $\alpha(\nu_1-\mu_1)+\beta(\nu_2-\mu_2) = 0$ for any choice of $\alpha, \beta \in \mathbb F$. Thus, $(\ell, \mu)$ is satisfied with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose at least one of $(\ell_1,\mu_1)$ and $(\ell_2,\mu_2)$ is not satisfied, i.e. $\nu_1\neq\mu_1$ without loss of generality. Fix $\beta \in \mathbb{F}$. We then view $\alpha(\nu_1-\mu_1)+\beta(\nu_2-\mu_2)$ as a polynomial in $\alpha$. Note that this polynomial is nonzero since $\nu_1 \neq \mu_1$ so by applying Lemma~\ref{lem:poly-identity}:
+\[
+    \Pr_{\alpha}\bigl[\alpha(\nu_1-\mu_1)+\beta(\nu_2-\mu_2)=0\bigr] \leq \tfrac{1}{|\mathbb{F}|}
+\]
+\end{proof}
+We have therefore merged two claims about layer $i+1$. We can now run another instance of the sumcheck protocol for this merged claim,  which will produce two new claims for layer $i+2$ which can again be merged. Repeating this process, we proceed to run an instance of the sumcheck protocol for every layer in the circuit.
+
+\subsection{The Complete Protocol}
+
+\begin{algorithm}[Bare-Bones GKR Protocol]
+\label{ip:gkr}
+We describe an interactive proof system $(P, V)$ for the claim $C(z) = y$ on instance
+$x = (C, z, y)$:
+
+\begin{enumerate}[leftmargin=1.5em, topsep=3pt, itemsep=5pt]
+    \item \textbf{Setup.} $P$ evaluates $C(z)$ to get the value functions $V_0, V_1, \ldots, V_D$. \\
+    $V$ initializes the claim $(\ell_0, \mu_0)$ about layer $0$ by setting $\ell_0(a) := I_{H^m}(\mathbf{0}, a)$ and $\mu_0 := y$.
+
+    \item \textbf{Round $i = 0,\dots,D-1$.} $V$ holds a claim $(\ell_i, \mu_i)$ about layer $i$, i.e.
+    \[
+        \sum_{a,b,c \in H^m} f_i(a,b,c)\cdot \ell_i(a) = \mu_i,
+        \quad \text{where} \quad
+        f_i(a,b,c) := \widehat{\mathrm{wp}}_{i+1}(a,b,c)\, g\bigl(\widehat V_{i+1}(b), \widehat V_{i+1}(c)\bigr)
+    \]
+    \begin{enumerate}[label=(\arabic*), leftmargin=1.5em, topsep=3pt, itemsep=3pt]
+        \item \textbf{Iterated Sumcheck.} $P$ and $V$ run the sumcheck protocol on the claim above excluding the final check. This reduces the claim to a single equation $f_i(a^*,b^*,c^*)\,\ell_i(a^*) = w$ at a random point $(a^*,b^*,c^*) \in \mathbb{F}^{3m}$. Set $s := b^*$ and $t := c^*$. $P$ sends the claimed values:
+        \[
+            \gamma := \widehat V_{i+1}(s), \qquad \delta := \widehat V_{i+1}(t)
+        \]
+        $V$ checks that $\widehat{\mathrm{wp}}_{i+1}(a^*,b^*,c^*)\, g(\gamma,\delta)\, \ell_i(a^*) = w$, and rejects otherwise.
+
+        \item \textbf{Claim Merging} (for $i < D-1$). $V$ samples $\alpha,\beta \gets \mathbb{F}$ and sets:
+        \[
+            \ell_{i+1}(a) := \alpha\, I_{H^m}(s,a) + \beta\, I_{H^m}(t,a), \qquad \mu_{i+1} := \alpha\gamma + \beta\delta,
+        \]
+        This gives a claim $(\ell_{i+1}, \mu_{i+1})$ about layer $i+1$.
+    \end{enumerate}
+
+    \item \textbf{Final Round.} $V$ holds the claims $\widehat V_D(s) = \gamma$ and $\widehat V_D(t) = \delta$ where $s,t \in \mathbb{F}^{m_{\mathrm{in}}}$. \\ $V$ computes $\widehat V_D(s)$ and $\widehat V_D(t)$ directly from $z$ and accepts iff both match $\gamma$ and $\delta$.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    >=stealth,
+    node distance=3.5cm,
+    box/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=5.7cm,
+        align=left,
+        inner sep=6pt
+    },
+    scbox/.style={
+        rectangle,
+        draw,
+        rounded corners,
+        text width=6cm,
+        align=left,
+        inner sep=6pt
+    },
+    loopbox/.style={
+        rectangle,
+        draw,
+        dashed,
+        rounded corners,
+        text width=13.7cm,
+        align=left,
+        inner sep=10pt
+    }
+]
+
+% ---- Top row: Prover and Verifier ----
+\node[box] (prover) {
+    \textbf{$P(C,z)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Setup:}\\
+    Evaluate $C(z)$ to get:
+    $V_0, V_1, \ldots, V_D$
+};
+
+\node[box, right=2cm of prover] (verifier) {
+    \textbf{$V^{\,\mathrm{wp}}(z,y)$}\\[2pt]\hrule\vspace{4pt}
+    \textbf{Setup:}\\
+    $\ell_0(a) := I_{H^m}(\mathbf{0}, a)$ \\ $\mu_0 := y$
+};
+
+% ---- Loop box spanning both ----
+\node[loopbox, below=1.6cm of $(prover.south)!0.5!(verifier.south)$] (loop) {
+    \vspace{1pt}
+    \textbf{For $i = 0, \ldots, D-1$:}
+    \vspace{1pt}
+
+    \centering
+    \vspace{5pt}
+    \begin{tikzpicture}[
+        >=stealth,
+        scbox/.style={
+            rectangle,
+            draw,
+            solid,              % <-- overrides the inherited dashed style
+            rounded corners,
+            inner sep=6pt
+        }
+    ]
+    \node[scbox] (sc) {
+        \begin{minipage}[t][3.7cm][t]{5.7cm}
+        \raggedright
+        \textbf{Iterated Sumcheck}\\[-9pt]
+        \rule{\linewidth}{0.4pt}\\[4pt]
+        Run sumcheck on: \\[4pt]
+
+        $\displaystyle\sum_{a,b,c\in H^m}\!\!f(a, b, c) \cdot \ell_i(a) = \mu_i$\\[7pt]
+        This gives the claims: \\[4pt]
+        \centering
+        $\widehat V_{i+1}(s) = \gamma$, \; $\widehat V_{i+1}(t) = \delta$
+        \end{minipage}
+    };
+    \node[scbox, right=1.2cm of sc] (merge) {
+        \begin{minipage}[t][2.7cm][t]{5.9cm}
+        \raggedright
+        \textbf{Claim Merging}\\[-9pt]
+        \rule{\linewidth}{0.4pt}\\[4pt]
+        Sample $\alpha,\beta \gets \mathbb{F}$\\[4pt]
+        $\ell_{i+1}(a) := \alpha\, I_{H^m}(s,a) + \beta\, I_{H^m}(t,a)$\\[4pt]
+        $\mu_{i+1} := \alpha\gamma + \beta\delta$
+        \end{minipage}
+    };
+    \draw[->] (sc.east) -- (merge.west);
+    \end{tikzpicture}
+};
+
+\draw[->] (prover.south) -- (loop.north -| prover);
+\draw[->] (verifier.south) -- (loop.north -| verifier);
+
+% ---- Final check box ----
+\node[box, below=1.6cm of loop, align=left, xshift=3.85cm] (final) {
+    \textbf{Final Check}\\[2pt]\hrule\vspace{4pt}
+    Accept iff $\widehat{V}_D(w) \overset{?}{=} \nu$
+};
+
+\draw[->] (loop.south) -- (final.north);
+
+\end{tikzpicture}
+\caption{Bare-Bones Interactive Proof for Layered Arithmetic Circuits.}
+\end{figure}
+\end{algorithm}
+
+\begin{remark}
+Take $|H| = \log S$ so that $m = \log S / \log\log S$ and $|H|^m = S$. The protocol runs for $D$ iterations, each consisting of a sumcheck on $3m$ variables followed by a claim-merging step. We measure the complexity as follows.
+\begin{itemize}
+    \item \textbf{Rounds.} Each iteration takes $3m$ sumcheck rounds plus a claim merging round, so the total number of rounds is
+    $
+    D\cdot(3m+1) = O(Dm) = O(D\log S).
+    $
+
+    \item \textbf{Communication.} The summand of each sumcheck has individual degree $O(|H|)$, so in each sumcheck round the prover sends $O(|H|)$ field elements. The prover also sends the the two claimed values $\gamma,\delta$ and the verifier sends the random values $\alpha,\beta$ in each claim merging round. Thus, the total communication is
+    $
+    D\cdot\bigl(3m\cdot O(|H|) + 2\bigr) = O(D\cdot m\cdot|H|) = O(D\cdot\poly\log(S))
+    $
+    field elements.
+
+    \item \textbf{Prover time.} Evaluating $C(z)$ to obtain $V_0,\dots,V_D$ takes time $\poly(S)$. In each iteration, the honest prover computes the sumcheck messages for a polynomial on $3m$ variables of individual degree $O(|H|)$, which requires evaluating the summand at $\poly(|H|^m) = \poly(S)$ points, so each iteration also takes time $\poly(S)$. Summing over the $D \le S$ iterations, the total prover time remains $\poly(S)$ field operations.
+
+    \item \textbf{Verifier time.} In each iteration, the verifier work breaks into three parts: $3m$ local consistency checks on polynomials of degree $O(|H|)$, a single oracle query to $\widehat{\mathrm{wp}}_{i+1}$, and evaluating $\ell_i(a^*)$, $\ell_{i+1}$, $\mu_{i+1}$, each a fixed combination of $O(m)$ terms. Altogether, this costs $\poly(m,|H|)$ time and one oracle query per iteration, for a total of $D\cdot\poly(m,|H|) = D\cdot\poly\log(S)$ time and $D$ oracle queries over all $D$ iterations.
+After the last iteration, the verifier additionally evaluates $\widehat V_D$ at two points directly from $z$, which costs $O(n\cdot\poly(m,|H|))$. Thus, the total verifier time is
+$
+(n + D)\cdot\poly\log(S)
+$
+field operations plus $D$ oracle queries.
+
+    \item \textbf{Soundness error.} In each iteration, the sumcheck contributes error at most $\frac{3m\cdot O(|H|)}{|\mathbb{F}|}$ and claim merging error contributes at most $\frac{1}{|\mathbb{F}|}$. A union bound over the $D$ iterations gives soundness error
+    $
+    D\cdot\left(\frac{3m\cdot O(|H|)}{|\mathbb{F}|} + \frac{1}{|\mathbb{F}|}\right) = O\!\left(\frac{D\cdot m\cdot|H|}{|\mathbb{F}|}\right),
+    $
+    so it suffices to take $|\mathbb{F}| \gg D\cdot\poly\log(S)$.
+\end{itemize}
+\end{remark}
+
+\begin{proof}[Proof of Theorem~\ref{thm:bounded-depth-delegation}]
+We verify completeness and soundness for Algorithm~\ref{ip:gkr}.
+
+\medskip
+\textbf{Completeness.} Suppose $C(z) = y$, so the initial claim $(\ell_0,\mu_0)$ is true. If the claim entering iteration $i$ is true, then the honest prover passes every check of sumcheck (Theorem~\ref{thm:sumcheck}) and sends the true values $\gamma = \widehat V_{i+1}(s)$ and $\delta = \widehat V_{i+1}(t)$. Since both claims about layer $i+1$ are true, the merged claim is true by Lemma~\ref{lem:claim-merge}. Thus, every check succeeds, including the final check against $z$, so the verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $C(z) \neq y$, so the initial claim $(\ell_0,\mu_0)$ is false. Suppose the claim entering iteration $i$ is false. Then sumcheck reduces this false claim to a false claim about the summand at $(a^*,b^*,c^*)$ except with probability at most $\frac{3m \cdot O(|H|)}{|\mathbb F|}$ (Theorem~\ref{thm:sumcheck}). If the verifier has not rejected, then $(\gamma,\delta)$ must disagree with the true values so at least one of the claims is false. The merged claim is then false except with probability at most $\frac{1}{|\mathbb F|}$ by Lemma~\ref{lem:claim-merge}. At layer $D$, the verifier computes $\hat V_D(s)$ and $\hat V_D(t)$ directly from $z$ and compares them with $\gamma$ and $\delta$. Hence, the merged claim remains false through all $D$ layers except with the error probability incurred by the preceding checks.
+
+A union bound over the $D$ iterations gives:
+\[
+    \Pr_r\bigl[\langle \tilde P(x), V(x; r) \rangle = 1\bigr] \le D \cdot \tfrac{3m \cdot O(|H|) + 1}{|\mathbb F|} = O\!\left(\tfrac{D \cdot m \cdot |H|}{|\mathbb F|}\right),
+\]
+which is at most $\frac{1}{2}$ for $|\mathbb F| \gg D \cdot \poly\log(S)$.
+\end{proof}
+
+\bibliographystyle{alpha}
+\bibliography{references}
+
+\end{document}

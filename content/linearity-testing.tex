@@ -1,0 +1,375 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{palatino}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{cite}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem*{remark}{Remark}
+
+\newcounter{algorithm}[section]
+\renewcommand{\thealgorithm}{\thesection.\arabic{algorithm}}
+
+\newenvironment{algorithm}[1][]{
+  \refstepcounter{algorithm}
+  \par\noindent\textbf{Algorithm \thealgorithm}
+  \if\relax\detokenize{#1}\relax\else~\textbf{(#1)}\fi
+  \par
+}{}
+
+\usepackage{titlesec}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+
+\title{\textbf{Linearity Testing}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\emph{These notes present the BLR linearity test~\cite{BLR1993}, following the exposition in Chapter \#2 from Introduction to Property Testing by Oded Goldreich~\cite{Goldreich2017} and lecture notes by Alessandro Chiesa~\cite{Chiesa2020}.}
+
+\section{The Premise}
+Recall that $f : G \to H$ is a group homomorphism if $f(x + y) = f(x) + f(y)$ for all $x, y \in G$.
+
+Observe that this definition is given by the conjunction of $|G|^2$ local conditions for all $x, y \in G$. Consequently, verifying whether a function is exactly a homomorphism requires performing $|G|^2$ checks which is prohibitive for large $G$. We instead ask: \emph{can we distinguish homomorphisms from functions that are far from any homomorphism using only a small number of queries?}
+
+\medskip
+
+To make this precise, we measure the distance from an arbitrary function $f$ to the set of homomorphisms $\mathcal{H}$ using the \emph{(relative) Hamming distance}:
+\[
+    \delta(f, \mathcal{H}) = \min_{g \in \mathcal{H}} \; \Pr_{x \in G}[f(x) \neq g(x)]
+\]
+
+\emph{Our goal then is to perform a randomized test that always accepts any homomorphism and rejects any function that is $\delta$-far from any homomorphism, i.e. $\delta(f, \mathcal{H}) \geq \delta$, with high probability.}
+
+\bigskip
+
+\textbf{The Hadamard Code.} The motivating example for linearity testing comes from coding theory.
+
+Let $G = \mathbb{F}_q^m$ and $H = \mathbb{F}_q$. In this setting, a homomorphism $f : \mathbb{F}_q^m \to \mathbb{F}_q$ takes the form of a linear map, i.e. $f(x) = \sum_{i=1}^{m} c_i x_i = \langle c, x \rangle$ for $c \in \mathbb{F}_q^m$. Thus, testing for a homomorphism is exactly testing whether a function is linear, which
+motivates the name \emph{linearity testing}.
+
+\smallskip
+
+The \emph{Hadamard code} encodes a message $c \in \mathbb{F}_q^m$ as a
+function $\hat{c} : \mathbb{F}_q^m \to \mathbb{F}_q$ given by
+$
+    \hat{c}(x) = \langle c, x \rangle
+$.
+That is, instead of storing $m$ coefficients, the
+ encoding stores all $q^m$ inner products $\langle c, x \rangle$
+for each $x \in \mathbb{F}_q^m$. The set of all
+valid codewords is then the set of all linear maps from
+$\mathbb{F}_q^m$ to $\mathbb{F}_q$, which is exactly $\mathcal{H}$. Linearity testing therefore asks: \emph{given oracle access to a function $f : \mathbb{F}_q^m \to \mathbb{F}_q$, is $f$ a valid codeword, or is $f$ $\delta$-far from every codeword?}
+
+\bigskip
+
+\section{The BLR Test}
+Recall that the property of being a homomorphism is given by the conjunction of $|G|^2$ local conditions. Consequently, we consider the following randomized test:
+
+\newpage
+
+\begin{algorithm}[BLR Test]
+\label{alg:BLR}
+\begin{enumerate}
+    \item Sample $x, y \in G$
+    \item Query $f$ at $x$, $y$, $x+y$
+    \item Accept iff $f(x+y) = f(x) + f(y)$
+\end{enumerate}
+\end{algorithm}
+
+\begin{remark}
+The significance of Algorithm~\ref{alg:BLR} lies in its efficiency. The key point is that, unlike exhaustive verification over all local constraints, the test uses only a constant number of oracle queries.
+More precisely, the algorithm makes exactly $3$ queries at $x$, $y$, $x+y$ so the query complexity is $O(1)$. Furthermore, it samples $x, y \in G$ uniformly and independently so it takes $2\log|G|$ random bits.
+\end{remark}
+
+\smallskip
+\begin{theorem}
+\label{thm:BLR}
+    Algorithm~\ref{alg:BLR}, when given oracle access to a function $f : G \to H$, satisfies the following:
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Completeness.] If $f$ is a homomorphism, then $\Pr[\text{Algorithm~\ref{alg:BLR} accepts}] = 1$
+        \item[\normalfont\bfseries\itshape Soundness.] If $f$ is $\delta$-far from every homomorphism, then $\Pr[\text{Algorithm~\ref{alg:BLR} rejects}] \geq \min(\delta/2, 1/6)$
+    \end{description}
+\end{theorem}
+
+It is immediately clear that this test always accepts any homomorphism so completeness is satisfied. The remainder of the analysis is devoted to establishing soundness.
+
+\medskip
+
+Let $\rho$ denote the rejection probability of Algorithm~\ref{alg:BLR}. \\
+We start by considering a simpler argument that yields a weaker soundness bound.
+
+\smallskip
+
+\begin{proposition}
+\label{prop:blr-soundness-1}
+    $\rho \ge 3\delta - 6\delta^2$
+\end{proposition}
+
+\begin{proof}
+Let $h$ be a closest homomorphism to $f$, i.e.\ $\delta(f, h) = \delta(f, \mathcal{H}) = \delta$,
+so $\Pr_{x \in G}[f(x) \neq h(x)] = \delta$.
+
+Since $h$ is a homomorphism, the test rejects whenever $f$ disagrees with $h$ on exactly one of $x$, $y$, or $x + y$. This is given by the following events:
+\begin{align*}
+    E_1 &:= \{f(x) \neq h(x) \;\wedge\; f(y) = h(y) \;\wedge\; f(x+y) = h(x+y)\} \\
+    E_2 &:= \{f(x) = h(x) \;\wedge\; f(y) \neq h(y) \;\wedge\; f(x+y) = h(x+y)\} \\
+    E_3 &:= \{f(x) = h(x) \;\wedge\; f(y) = h(y) \;\wedge\; f(x+y) \neq h(x+y)\}
+\end{align*}
+Observe that $E_1$, $E_2$, $E_3$ are disjoint so:
+\[
+    \rho \geq \Pr[E_1] + \Pr[E_2] + \Pr[E_3]
+\]
+
+We proceed to bound $\Pr[E_1]$ from below:
+\begin{align*}
+    \Pr[E_1] &= \Pr_{x,y}[f(x) \neq h(x) \;\wedge\; f(y) = h(y) \;\wedge\; f(x+y) = h(x+y)] \\
+    &= \Pr_{x}[f(x) \neq h(x)] -
+       \underbrace{\Pr_{x,y}[f(x) \neq h(x) \;\wedge\; (f(y) \neq h(y) \;\lor\; f(x+y) \neq h(x+y))]}_{\text{by partitioning }\{f(x) \neq h(x)\}} \\
+    &\geq \Pr_{x}[f(x) \neq h(x)] -
+       \underbrace{\Pr_{x,y}[f(x) \neq h(x) \;\wedge\; f(y) \neq h(y)] - \Pr_{x,y}[f(x) \neq h(x) \;\wedge\; f(x+y) \neq h(x+y)]}_{\text{by union bound}}
+\end{align*}
+
+Now, we know that $x$ and $y$ are independently and uniformly distributed (the same applies to $x$ and $x+y$), and $f$ disagrees with $h$ at any point with probability $\delta$ so:
+\begin{align*}
+    &\Pr_{x,y}[f(x)\neq h(x) \wedge f(y)\neq h(y)] = \Pr_{x}[f(x)\neq h(x)] \cdot \Pr_{y}[f(y)\neq h(y)] = \delta \cdot \delta = \delta^2 \\
+    &\Pr_{x,y}[f(x)\neq h(x) \wedge f(x+y)\neq h(x+y)] = \Pr_{x}[f(x)\neq h(x)] \cdot \Pr_{x,y}[f(x+y)\neq h(x+y)] = \delta \cdot \delta = \delta^2
+\end{align*}
+
+Thus:
+\[
+    \Pr[E_1] \geq \delta - \delta^2 - \delta^2 = \delta - 2\delta^2
+\]
+
+Observe that the same bound applies to $\Pr[E_2]$ and $\Pr[E_3]$ so:
+\[
+    \rho \geq \Pr[E_1] + \Pr[E_2] + \Pr[E_3] \geq 3(\delta - 2\delta^2) = 3\delta - 6\delta^2 \qedhere
+\]
+\end{proof}
+
+\smallskip
+
+The preceding argument only yields a partial soundness guarantee.
+
+Indeed, the bound $3\delta - 6\delta^2$ is maximized at $\delta = 1/4$ and tends to zero as $\delta \to 1/2$; consequently, it fails to provide a meaningful lower bound when $f$ is far from every homomorphism. To produce a stronger bound, we reverse the direction of the argument: assuming the test rejects with low probability, i.e. $\rho < 1/6$, we show that $f$ must be $2\rho$-close, i.e. $\delta \le 2\rho$, to some homomorphism.
+
+The desired bound $\delta/2$ then follows as a consequence.
+
+\smallskip
+
+\begin{proposition}
+\label{prop:blr-soundness-2}
+    If $\rho < 1/6$, then $f$ is $2\rho$-close to some homomorphism.
+\end{proposition}
+
+We develop some intuition for the argument before turning to the full analysis.
+
+The hypothesis $\rho \le 1/6$ implies that:
+\[
+    \Pr_{x, y \in G}[f(x) = f(x + y) - f(y)] = \Pr_{x, y \in G}[f(x) + f(y) = f(x + y)] = 1- \rho \ge 5/6
+\]
+In other words, for most pairs $(x,y)$, the value $f(x)$ agrees with the quantity $f(x+y)-f(y)$. This suggests that $f$ can be ``corrected'' into a homomorphism by modifying its values on relatively few inputs, i.e. at most $2\rho|G|$. Motivated by this observation, we can construct such a candidate homomorphism $\phi$ by defining its value at each $x$ to be the most frequently occurring value of $f(x+y)-f(y)$ over all $y \in G$.
+
+To formalize this, we define the \emph{vote of $y$ at $x$} by:
+\[
+    \phi_y(x) := f(x+y) - f(y)
+\]
+The corresponding \emph{plurality vote at $x$} is then given by:
+\[
+    \phi(x) := \operatorname*{argmax}_{v \in H} \bigl|\{y \in G : \phi_y(x) = v\}\bigr|
+\]
+
+We proceed to show that $\phi$ is $2\rho$-close to $f$ and that $\phi$ is a homomorphism.
+
+\begin{lemma}
+\label{lem:phi-close}
+    $\phi$ is $2 \rho$-close to $f$.
+\end{lemma}
+
+\begin{proof}
+We partition $G$ according to ``bad'' points where $f$ disagrees with most votes.
+
+Call $x \in G$ \emph{bad} if $f(x)$ disagrees with at least half of its votes:
+\[
+    B = \left\{ x \in G : \Pr_{y \in G}[f(x) \neq \phi_y(x)] \geq \tfrac{1}{2} \right\}
+\]
+Using this:
+\begin{align*}
+    \rho &= \Pr_{x,y}[f(x) \neq f(x+y) - f(y)] \\
+         &= \Pr_{x,y}[f(x) \neq \phi_y(x)] \\
+         &= \underbrace{\Pr_{x}[x \in B] \cdot \Pr_{y}[f(x) \neq \phi_y(x) \mid x \in B] + \Pr_{x}[x \notin B] \cdot \Pr_{y}[f(x) \neq \phi_y(x) \mid x \notin B]}_{\text{by law of total probability}} \\
+         &\geq \Pr_{x}[x \in B] \cdot \Pr_{y}[f(x) \neq \phi_y(x) \mid x \in B] \\
+         &\geq \Pr_{x}[x \in B] \cdot \min_{x \in B} \Pr_{y}[f(x) \neq \phi_y(x)] \\
+         &\geq \frac{|B|}{|G|} \cdot \frac{1}{2}
+\end{align*}
+Rearranging gives $|B| \leq 2\rho \cdot |G|$, i.e. at most a $2\rho$ fraction of points are bad.
+
+Furthermore, $\phi(x) = f(x)$ for all $x \notin B$ so the functions $\phi$ and $f$ can only disagree on bad points, of which there are at most $2\rho \cdot |G|$. Therefore:
+\[
+    \Pr_{x \in G}[\phi(x) \neq f(x)] \leq \frac{|B|}{|G|} \leq 2\rho
+\]
+Therefore, $\phi$ is $2 \rho$-close to $f$.
+\end{proof}
+
+\smallskip
+
+It remains to establish that $\phi$ is itself a homomorphism. The following lemma proves that the plurality vote is highly concentrated, which will be the key step in showing this.
+
+\smallskip
+
+\begin{lemma}
+\label{lem:phi-concentration}
+    $\forall x \in G$, \; $\Pr_{y} [\phi_y(x) = \phi(x)] \ge 1 - 2 \rho$
+\end{lemma}
+
+\begin{proof}
+Fix $x \in G$. Draw $y_1, y_2 \in G$. Let $t = y_2 - y_1$.
+
+We say the pair $(y_1, y_2)$ is \emph{good} if $f$ passes the following linearity checks:
+\begin{enumerate}
+    \item $f(y_1) + f(t) = f(y_2)$
+    \item $f(x+y_1) + f(t) = f(x+y_2)$
+\end{enumerate}
+
+Note that:
+\begin{align*}
+    \Pr_{y_1, y_2}[(y_1, y_2) \textit{ is good}] &= \Pr_{y_1, y_2}[f(y_1) + f(t) = f(y_2) \land f(x+y_1) + f(t) = f(x+y_2)]\\
+    &= \underbrace{ 1 - \Pr_{y_1, y_2}[f(y_1) + f(t) \neq f(y_2) \lor f(x+y_1) + f(t) \neq f(x+y_2)]}_{\text{by the complement rule}} \\[-3pt]
+         &\ge 1 - \underbrace{\Pr_{y_1, y_2}[f(y_1) + f(t) \neq f(y_2)] - \Pr_{y_1, y_2}[f(x+y_1) + f(t) \neq f(x+y_2)]}_{\text{by union bound}} \\[-8pt]
+         &= 1- \rho - \rho \\
+         &= 1 - 2\rho
+\end{align*}
+
+\newpage
+
+Furthermore, suppose $(y_1, y_2)$ is good.
+
+We see that good pairs always cast the same vote by direct substitution:
+\begin{align*}
+    \phi_{y_2}(x) &= f(x+y_2) - f(y_2) \\
+    &= \bigl[f(x+y_1) + f(t)\bigr] - \bigl[f(y_1) + f(t)\bigr] \\
+    &= f(x+y_1) - f(y_1) \\
+    &= \phi_{y_1}(x)
+\end{align*}
+Altogether this gives:
+\[
+    \Pr_{y_1, y_2}[\phi_{y_1}(x) = \phi_{y_2}(x)] \geq \Pr_{y_1, y_2}[(y_1, y_2) \textit{ is good}] \geq 1 - 2\rho
+\]
+
+\bigskip
+
+Define $p_v = \Pr_y[\phi_y(x) = v]$ for each $v \in H$.
+
+Let $p^* = \max_v p_v = \Pr_y[\phi_y(x) = \phi(x)]$. It suffices to show that $p^* \ge 1 - 2\rho $. \\[-4pt]
+
+Using the above gives:
+\[
+    1 - 2\rho \leq \Pr_{y_1,y_2}[\phi_{y_1}(x) = \phi_{y_2}(x)] = \sum_{v \in H} \Pr_{y_1}[\phi_{y_1}(x) = v] \cdot \Pr_{y_2}[\phi_{y_2}(x) = v] = \sum_{v \in H} p_v^2 \leq p^* \cdot \sum_{v \in H} p_v = p^*
+\]
+
+Therefore:
+\[\Pr_y[\phi_y(x) = \phi(x)] \geq 1 - 2\rho\]
+\end{proof}
+
+We now use this concentration bound to show that $\phi$ is a homomorphism.
+
+\smallskip
+
+\begin{lemma}
+\label{lem:phi-homomorphism}
+    $\forall x, y \in G$, \; $\phi(x) + \phi(y) = \phi(x+y)$
+\end{lemma}
+
+\begin{proof}
+Fix $x, y \in G$. Define $p_{x,y} := \Pr_{t \in G}[\phi(x) + \phi(y) \neq \phi(x+y)]$.
+
+Observe that $p_{x,y} \in \{0, 1\}$ since the event $\{\phi(x) + \phi(y) \neq \phi(x+y)\}$ does not depend on $t \in G$.
+
+It suffices to show that $p_{x,y} = 0$ by showing $p_{x,y} < 1$.
+
+\bigskip
+
+For any $t \in G$, consider the following conditions:
+\begin{enumerate}
+    \item $\phi(x) = f(x+t) - f(t)$
+    \item $\phi(y) = f(t) - f(-y+t)$
+    \item $\phi(x+y) = f(x+t) - f(-y+t)$
+\end{enumerate}
+
+Suppose all of these conditions hold.
+
+We see that $\phi(x) + \phi(y) = \phi(x+y)$ follows by direct substitution:
+\[
+    \phi(x) + \phi(y)
+    = \bigl[f(x+t) - f(t)\bigr] + \bigl[f(t) - f(-y+t)\bigr]
+    = f(x+t) - f(-y+t)
+    = \phi(x+y)
+\]
+
+Consequently, $\phi(x) + \phi(y) \neq \phi(x+y)$ implies at least one of
+the conditions does not hold so:
+\begin{align*}
+    p_{x,y} &= \Pr_{t}[\phi(x) + \phi(y) \neq \phi(x+y)]\\
+    &\leq \Pr_t[\phi(x) \neq f(x+t) - f(t) \lor \phi(y) \neq f(t) - f(-y+t) \lor \phi(x+y) \neq f(x+t) - f(-y+t)]\\
+    &\leq \underbrace{ \Pr_t[\phi(x) \neq f(x+t) - f(t)]
+             + \Pr_t[\phi(y) \neq f(t) - f(-y+t)]
+             + \Pr_t[\phi(x+y) \neq f(x+t) - f(-y+t)] }_{\text{by union bound}}
+\end{align*}
+Recall that $\rho < 1/6$ and each term is at most $2\rho$ by Lemma~\ref{lem:phi-concentration} so: \\
+\[
+    p_{x,y} \leq 2\rho + 2\rho + 2\rho = 6\rho < 1
+\] \\
+Therefore, $p_{x,y} = 0$ so $\phi(x) + \phi(y) = \phi(x+y)$.
+
+\end{proof}
+
+\smallskip
+
+Note that Proposition~\ref{prop:blr-soundness-2} follows directly from Lemma~\ref{lem:phi-close} and Lemma~\ref{lem:phi-homomorphism}. \\
+We can now complete the proof of Theorem \ref{thm:BLR}.
+
+\begin{proof}[Proof of Theorem~\ref{thm:BLR}.]
+We verify completeness and soundness.
+
+\begin{description}[itemsep=6pt, topsep=4pt]
+    \item[\textit{Completeness.}]
+          If $f$ is a homomorphism, then $f(x+y) = f(x) + f(y)$ for every $x, y \in G$,
+          so \\ the test always accepts. Therefore,
+          $\Pr[\text{Algorithm~\ref{alg:BLR} accepts}] = 1$.
+
+    \item[\textit{Soundness.}]
+          Suppose $f$ is $\delta$-far from every homomorphism. Let $\rho := \Pr[\text{Algorithm~\ref{alg:BLR} rejects}]$.
+
+          \begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+              \item \textbf{$\rho \ge 1/6$.}\;
+                    The bound $\rho \ge \min(\delta/2,\, 1/6)$ is immediate.
+
+              \item \textbf{$\rho < 1/6$.}\;
+                    $f$ is $2\rho$-close to
+                    some homomorphism by Proposition~\ref{prop:blr-soundness-2}, so
+                    $\delta \le 2\rho$ which gives $\rho \ge \delta/2$.
+                    The bound $\rho \ge \min(\delta/2,\, 1/6)$ is then immediate.
+          \end{enumerate}
+
+          \noindent Therefore, $\Pr[\text{Algorithm~\ref{alg:BLR} rejects}] \ge \min(\delta/2,\, 1/6)$.
+\end{description}
+\end{proof}
+
+\bibliographystyle{alpha}
+\bibliography{references}
+
+\end{document}

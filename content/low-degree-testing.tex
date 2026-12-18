@@ -1,0 +1,804 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{palatino}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{cite}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem*{remark}{Remark}
+
+\newcounter{algorithm}[section]
+\renewcommand{\thealgorithm}{\thesection.\arabic{algorithm}}
+
+\newenvironment{algorithm}[1][]{
+  \refstepcounter{algorithm}
+  \par\noindent\textbf{Algorithm \thealgorithm}
+  \if\relax\detokenize{#1}\relax\else~\textbf{(#1)}\fi
+  \par
+}{}
+
+\usepackage{titlesec}
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.5em}{}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing{\subsection}{0pt}{10pt}{4pt}
+
+\title{\textbf{Low-Degree Testing}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\emph{These notes present the RS low-degree test~\cite{RS1996}, following the exposition in Chapter \#3 from Introduction to Property Testing by Oded Goldreich~\cite{Goldreich2017} and lecture notes by Alessandro Chiesa~\cite{Chiesa2020}.}
+
+\section{The Premise}
+
+Recall that linearity testing asks: \emph{can we distinguish linear functions from functions that are far from any linear function using only a small number of queries?} We now generalize the linearity testing question by relaxing the constraint that $f$ be a linear function, i.e. a polynomial of degree $1$.
+
+\medskip
+
+Recall that a \emph{multivariate polynomial of total degree at most $d$} is a function $p: \mathbb{F}_q^m \to \mathbb{F}_q$ of the form $p(x_1, \ldots, x_m) = \sum_{|\alpha| \leq d}
+c_\alpha x^\alpha$ for $c_\alpha \in \mathbb{F}_q$. A polynomial of this form admits two equivalent representations: a \emph{coefficient representation} specified by $\binom{m+d}{d}$ coefficients and an \emph{evaluation representation} specified by an evaluation table $\{p(x)\}_{x
+\in \mathbb{F}_q^m}$ of $q^m$ entries. Consequently, verifying whether a function is a polynomial of total degree at most $d$ requires checking all $q^m$ evaluation points which is prohibitive for large $q$ or $m$. We instead ask: \emph{can we distinguish polynomials of degree at most $d$ from
+functions that are far from any polynomial of degree at most $d$ using only a
+small number of queries?}
+
+\medskip
+
+To make this precise, fix a finite field $\mathbb{F}_q$. Set a degree bound $d < q$ and a number of variables $m \geq 1$. We measure the distance from an arbitrary function $f$ to the set of such polynomials $\mathcal{P}_{d,m}$ using the \emph{(relative) Hamming distance}:
+\[
+    \delta(f, \mathcal{P}_{d,m}) = \min_{p \in \mathcal{P}_{d,m}} \; \Pr_{x \in \mathbb{F}_q^m}[f(x) \neq p(x)]
+\]
+
+Furthermore, we write $\mathcal{P}_d = \mathcal{P}_{d,1}$ for the univariate case.
+
+Our goal is the same: \emph{to perform a randomized test that always accepts any such polynomial, i.e. $p \in \mathcal{P}_{d,m}$, and rejects any function that is $\delta$-far from any such polynomial, i.e. $\delta(f, \mathcal{P}_{d,m}) \geq \delta$, with high probability.}
+\bigskip
+
+\textbf{The RS and RM Codes.} The motivating example for low-degree
+testing comes from coding theory.
+
+\smallskip
+
+\textbf{The Reed--Solomon Code.} The \emph{Reed--Solomon code} encodes
+a message $(c_0, \ldots, c_d) \in \mathbb{F}_q^{d+1}$ as the evaluation
+table of the function $\hat{c} : \mathbb{F}_q \to \mathbb{F}_q$ given by
+$\hat{c}(x) = \sum_{i=0}^{d} c_i x^i$ over all $x \in \mathbb{F}_q$. The set of valid codewords is then
+exactly $\mathcal{P}_d$. Low-degree testing in this setting therefore asks:
+\emph{given oracle access to a function $f : \mathbb{F}_q \to \mathbb{F}_q$,
+is $f$ a valid codeword, or is $f$ $\delta$-far from every
+codeword?}
+
+\textbf{The Reed--Muller Code.} The \emph{Reed--Muller code} is the natural
+generalization to $m > 1$. It encodes a message $c \in
+\mathbb{F}_q^{\binom{m+d}{d}}$ as
+the evaluation table of the function $\hat{c} : \mathbb{F}_q^m \to
+\mathbb{F}_q$ given by $\hat{c}(x) = \sum_{|\alpha| \leq d} c_\alpha
+x^\alpha$ over all $x \in \mathbb{F}_q^m$. The set of valid codewords is then exactly $\mathcal{P}_{d,m}$.
+Low-degree testing in this setting therefore asks: \emph{given oracle access
+to a function $f : \mathbb{F}_q^m \to \mathbb{F}_q$, is $f$ a valid
+ codeword, or is $f$ $\delta$-far from every codeword?}
+
+\section{Some Intuition}
+
+We start by considering the univariate case to build intuition.
+
+\subsection{A Candidate Test}
+
+\textbf{A Basic Local Characterization.} Recall that a degree-$d$ polynomial is uniquely determined by its values at any $d+1$ distinct points, i.e. by interpolation. Therefore, $f : \mathbb{F}_q \to \mathbb{F}_q$ belongs to $\mathcal{P}_d$ if and only if for every $d+2$ distinct points
+$
+x_0, \ldots, x_{d+1} \in \mathbb{F}_q,
+$
+the values
+$
+f(x_0), \ldots, f(x_{d+1})
+$
+are consistent with some degree-$d$ polynomial. Equivalently, this means that the unique degree-$d$ polynomial interpolated through any $d+1$ of these points also passes through the remaining point. Consequently, we consider the following randomized test:
+
+\bigskip
+
+\begin{algorithm}[A Candidate Test]
+\label{alg:candidate-test}
+Fix distinct points $a_0, \ldots, a_d \in \mathbb{F}_q$.
+\begin{enumerate}
+    \item Sample $r \in \mathbb{F}_q$
+    \item Query $f$ at $a_0, \ldots, a_d, r$
+    \item Accept iff $\tilde{p}(r) = f(r)$ where $\tilde{p}$ is the interpolation of $\{(a_i, f(a_i))\}_{i=0}^{d}$
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+\begin{proposition}
+\label{prop:candidate-test}
+    Algorithm~\ref{alg:candidate-test}, when given oracle access to a function $f:\mathbb F_q \to \mathbb F_q$, satisfies the following:
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Completeness.] If $f$ is a degree-$d$ polynomial, then $\Pr[\text{Algorithm~\ref{alg:candidate-test} accepts}] = 1$
+        \item[\normalfont\bfseries\itshape Soundness.] If $f$ is $\delta$-far from every degree-$d$ polynomial, then $\Pr[\text{Algorithm~\ref{alg:candidate-test} rejects}] \geq \delta$
+    \end{description}
+\end{proposition}
+
+\begin{proof}
+We verify completeness and soundness.
+
+\begin{description}[itemsep=6pt, topsep=4pt]
+    \item[\textit{Completeness.}]
+          If $f$ is a degree-$d$ polynomial, then $f(r) = \tilde{p}(r)$ for every $r \in \mathbb{F}_q$,
+          so \\ the test always accepts. Therefore,
+          $\Pr[\text{Algorithm~\ref{alg:candidate-test} accepts}] = 1$.
+
+    \item[\textit{Soundness.}]
+          Suppose $f$ is $\delta$-far from every degree-$d$ polynomial. \\ This means that $f$ is $\delta$-far from $\tilde{p}$ since $\tilde{p}$ is a degree-$d$ polynomial so:
+          \[
+          \Pr_r[\text{Algorithm~\ref{alg:candidate-test} rejects}] = \Pr_r[\tilde{p}(r) \neq f(r)] \geq \delta
+          \]
+\end{description}
+\end{proof}
+
+\begin{remark}
+    The query complexity is $d + 2 = O(d)$ which is independent of the field size $q$. This allows the test to examine only a small fraction of the domain for large fields. However, a disadvantage of this test is that the interpolation points
+    $a_0,\ldots,a_d$ are fixed in advance. Extending this approach to polynomials in $m$ variables requires determining a candidate
+multivariate polynomial from its values on a grid. Recall that interpolating a univariate
+degree-$d$ polynomial requires $d+1$ points. For a polynomial in $m$ variables, one
+natural approach is to fix $d+1$ points in each coordinate direction and interpolate
+along each axis separately. The resulting grid has $(d+1)^m$ points. The test then
+queries $f$ at all $(d+1)^m$ grid points plus one additional random point $r$, giving query complexity $(d+1)^m + 1 = O(d^m)$. While this is still much smaller than the full domain size $q^m$, the query complexity is still exponential in $m$. We therefore proceed to consider an alternative local characterization which produces a test whose query complexity is polynomial in both $m$ and $d$.
+\end{remark}
+
+\subsection{A Refined Local Characterization}
+
+The candidate test is built around a fixed interpolation set $a_0, \dots, a_d$, so the constraint is defined relative to these specific points. We therefore seek an alternative local characterization in which the same constraint holds uniformly throughout the domain. Instead of comparing $f$ with a single interpolated polynomial, we look for a local identity that $f$ satisfies on every arithmetic progression of length $d+2$. This produces a test whose local checks are identical everywhere in the domain, making uniform random sampling natural and yielding a characterization that extends directly to the multivariate setting.
+
+\bigskip
+
+\textbf{Notation.} We define coefficients of the following form:
+\[
+    C_i := (-1)^{i+1} \binom{d+1}{i} \in \mathbb{F}_q, \qquad i = 0, 1, \ldots, d+1
+\]
+
+\begin{theorem}
+\label{lem:local-char}
+     A function $f : \mathbb{F}_q \to \mathbb{F}_q$ is a polynomial of degree at most $d$ if and only if:
+    \[
+        \sum_{i=0}^{d+1} C_i \cdot f(a + i) = 0 \quad \forall a \in \mathbb{F}_q
+    \]
+\end{theorem}
+
+\begin{lemma}
+\label{lem:degree-difference}
+    $f$ has degree at most $d \ge 1$ if and only if $\Delta f(x) := f(x+1) - f(x)$ has degree at most $d - 1$.
+\end{lemma}
+
+\begin{proof}
+    Write $f(x) = \sum_{j=0}^d c_j x^j$. Then:
+    \begin{align*}
+        \Delta f (x) &= f(x+1) - f(x)\\
+        &= \sum_{j=0}^d c_j \cdot (x+1)^j - \sum_{j=0}^d c_j \cdot x^j \\
+        &= \sum_{j=0}^d c_j \cdot ((x+1)^j - x^j) \\
+        &= \sum_{j=0}^d c_j \sum_{k=0}^{j-1} \binom{j}{k} \cdot x^k
+    \end{align*}
+
+Note that every term in this sum has degree at most $j - 1 \le d - 1$, so $\Delta f$ has degree at most $d-1$.
+
+The converse follows by contrapositive since if we assume that $f$ has degree $d' > d$, i.e. meaning that $c_{d'} \not\equiv 0 \pmod q$, and apply the above argument then it follows that the coefficient for $x^{d'-1}$ for $\Delta f$ is not zero so $\Delta f$ has degree at least $d' - 1 > d - 1$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{lem:local-char}]
+We proceed by induction on $d$.
+
+\medskip
+\textbf{Base Case.} $d=0$.
+
+Observe that $f$ is a constant function if and only if $-f(a)+f(a+1)=0$ for all $a\in\mathbb F_q$.
+
+\medskip
+\noindent\textbf{Inductive Case.}
+Assume the induction hypothesis holds for $d-1$.
+
+\medskip
+
+\textbf{Notation.}
+We define coefficients of the following form:
+\[
+C_i' := (-1)^{i+1}\binom{d}{i},
+\qquad i=0,\ldots,d
+\]
+
+We proceed to show that:
+\[\sum_{i=0}^{d} C_i' \cdot \Delta f(a+i)
+= -\sum_{i=0}^{d+1} C_i \cdot f(a+i)\]
+
+Indeed:
+\begin{align*}
+    \sum_{i=0}^{d} C_i' \cdot \Delta f(a+i)
+&= \sum_{i=0}^{d} (-1)^{i+1} \cdot \tbinom{d}{i} \cdot (f(a+i+1) - f(a+i)) \\
+&= \sum_{i=0}^{d} (-1)^{i+1} \cdot \tbinom{d}{i} \cdot f(a+i+1)
+  - \sum_{i=0}^{d} (-1)^{i+1} \cdot \tbinom{d}{i} \cdot f(a+i) \\
+&= \sum_{j=1}^{d+1} (-1)^{j} \cdot \tbinom{d}{j-1} \cdot f(a+j)
+  + \sum_{i=0}^{d} (-1)^{i} \cdot \tbinom{d}{i} \cdot f(a+i) \\
+&= f(a) + (-1)^{d+1} \cdot f(a+d+1)
+  + \sum_{i=1}^{d} (-1)^{i} \cdot \left(\tbinom{d}{i-1} + \tbinom{d}{i}\right) \cdot f(a+i) \\
+&= -\sum_{i=0}^{d+1} (-1)^{i+1} \tbinom{d+1}{i} \cdot f(a+i) \\
+&= -\sum_{i=0}^{d+1} C_i \cdot f(a+i)
+\end{align*}
+
+Consequently:
+\[
+\sum_{i=0}^{d+1} C_i \cdot f(a+i)=0
+\quad \forall a\in\mathbb F_q
+\qquad
+\text{if and only if}
+\qquad
+\sum_{i=0}^{d} C_i' \cdot \Delta f(a+i)=0
+\quad \forall a\in\mathbb F_q
+\]
+
+Moreover, by the induction hypothesis for $d-1$, we know:
+\[
+\sum_{i=0}^{d} C_i' \cdot \Delta f(a+i)=0
+\quad \forall a \in \mathbb{F}_q
+\quad
+\text{if and only if}
+\quad
+\Delta f \text{ is a polynomial of degree at most } d-1
+\]
+
+Furthermore, we know that $\Delta f$ is a polynomial of degree at most $d-1$ if and only if $f$ is polynomial of degree at most $d$ by Lemma~\ref{lem:degree-difference}. Altogether:
+\[
+\sum_{i=0}^{d+1} C_i \cdot f(a+i)=0
+\quad \forall a\in\mathbb F_q
+\quad
+\text{if and only if}
+\quad
+f \text{ is a polynomial of degree at most } d
+\]
+
+This completes the induction.
+\end{proof}
+
+We now generalize the local characterization from the unit-step progression
+$
+a,a+1,\ldots,a+(d+1)
+$
+to an arbitrary arithmetic progression
+$
+a,a+b,\ldots,a+(d+1)b,
+$
+where $(a,b)\in\mathbb F_q\times\mathbb F_q$. This formulation extends directly to the multivariate setting. Over $\mathbb F_q^m$, arithmetic progressions become affine lines parameterized by $(\mathbf a,\mathbf b)\in\mathbb F_q^m\times\mathbb F_q^m$. The same local constraint carries over simply by replacing the scalars $a$ and $b$ with vectors. Note that introducing the arbitrary step $\mathbf b \in F_q^m$ makes this characterization generalizable since there is no canonical unit-step to increment by in the multivariate setting.
+
+\begin{corollary}
+\label{cor:local-char}
+    A function $f : \mathbb{F}_q \to \mathbb{F}_q$ is a polynomial of degree at most $d$ if and
+    only if:
+    \[
+        \sum_{i=0}^{d+1} C_i \cdot f(a + ib) = 0 \quad \forall a, b \in \mathbb{F}_q
+    \]
+\end{corollary}
+
+\begin{proof}
+    The direction $(\Leftarrow)$ follows immediately by setting $b = 1$ and invoking
+    Lemma~\ref{lem:local-char}.
+
+    For the direction $(\Rightarrow)$, fix $a, b \in \mathbb{F}_q$
+    and define $g(x) := f(a + xb)$. Note that $g$ is also a polynomial of
+    degree at most $d$, so by setting $a=0$ and invoking Lemma~\ref{lem:local-char}:
+    \[
+        0 = \sum_{i=0}^{d+1} C_i \cdot g(0 + i) = \sum_{i=0}^{d+1} C_i \cdot f(a + ib)
+    \]
+\end{proof}
+
+\section{The Rubinfeld--Sudan Test}
+
+Now, using the refined local characterization, we consider the following randomized test:
+
+\bigskip
+
+\begin{algorithm}[Rubinfeld--Sudan Test]
+\label{alg:RS}
+\begin{enumerate}
+    \item Sample $x, s \in \mathbb{F}_q$
+    \item Query $f$ at $x, x+s, x+2s, \ldots, x+(d+1)s$
+    \item Accept iff $\displaystyle\sum_{i=0}^{d+1} C_i \cdot f(x + is) = 0$
+\end{enumerate}
+\end{algorithm}
+
+\begin{remark}
+Observe that the algorithm makes exactly $d+2$ queries at $x, x+s, x+2s, \ldots, x+(d+1)s$, so the query complexity is $O(d)$. Furthermore, it samples $x, s \in \mathbb{F}_q$ uniformly and independently, so it takes $2\log q$ random bits.
+\end{remark}
+
+\textbf{Notation.}
+We define the constant
+$\delta_0 := \tfrac{1}{2(d+2)^2}$ for $d \ge 0$.
+
+\begin{theorem}
+    \label{thm:RS}
+    Algorithm~\ref{alg:RS}, when given oracle access to a function $f:\mathbb F_q \to \mathbb F_q$, satisfies the following:
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Completeness.] If $f$ is a degree-$d$ polynomial, then $\Pr[\text{Algorithm~\ref{alg:RS} accepts}] = 1$
+        \item[\normalfont\bfseries\itshape Soundness.] If $f$ is $\delta$-far from every degree-$d$ polynomial, then $\Pr[\text{Algorithm~\ref{alg:RS} rejects}] \geq \min(\delta/2, \delta_0)$
+    \end{description}
+\end{theorem}
+
+It is immediately clear that this test always accepts any degree-$d$ polynomial so completeness is satisfied. The remainder of the analysis is devoted to establishing soundness.
+
+\medskip
+
+Let $\rho$ denote the rejection probability of Algorithm~\ref{alg:RS}. \\
+We provide an analysis analogous to the combinatorial argument of the BLR test.
+
+\smallskip
+
+\begin{proposition}
+\label{prop:rs-soundness}
+    If $\rho < \delta_0 = \tfrac{1}{2(d+2)^2}$, then $f$ is $2\rho$-close to some degree-$d$ polynomial.
+\end{proposition}
+
+We develop some intuition for the argument before turning to the full analysis.
+
+The hypothesis $\rho < \delta_0$ implies that:
+\[
+\Pr_{x,s}\Big[\sum_{i=0}^{d+1} C_i \cdot f(x+is) \neq 0\Big]
+= \Pr_{x,s}\Big[-f(x) + \sum_{i=1}^{d+1} C_i \cdot f(x+is) \neq 0\Big]
+= \Pr_{x,s}\Big[f(x) \neq \sum_{i=1}^{d+1} C_i \cdot f(x+is)\Big]
+= \rho < \dfrac{1}{2(d+2)^2}
+\]
+
+This suggests $f$ can be ``corrected'' into a degree-$d$ polynomial by modifying its values on relatively few inputs, i.e. at most $2\rho|\mathbb{F}_q|$. Motivated by this observation, we can construct such a candidate degree-$d$ polynomial $g$ by defining its value at each $x$ to be the most frequently occurring value of $\sum_{i=1}^{d+1} C_i \cdot f(x + is)$ over all $s \in \mathbb{F}_q$.
+
+To formalize this, we define the \emph{vote of $s$ at $x$} by:
+\[
+    g_s(x) := \sum_{i=1}^{d+1} C_i \cdot f(x+is)
+\]
+
+The corresponding \emph{plurality vote at $x$} is then given by:
+\[
+    g(x) := \operatorname*{argmax}_{v \in \mathbb{F}_q} \bigl|\{s \in \mathbb{F}_q : \sum_{i=1}^{d+1} C_i \cdot f(x+is) = v\}\bigr|
+\]
+
+We proceed to show that $g$ is $2\rho$-close to $f$ and that $g$ is a degree-$d$ polynomial.
+
+\begin{lemma}
+\label{lem:phi-close}
+    $g$ is $2 \rho$-close to $f$.
+\end{lemma}
+
+\begin{proof}
+We partition $\mathbb{F}_q$ according to ``bad'' points where $f$ disagrees with most votes.
+
+Call $x \in \mathbb{F}_q$ \emph{bad} if $f(x)$ disagrees with at least half of its votes:
+\[
+    B = \left\{ x \in \mathbb{F}_q : \Pr_{s \in \mathbb{F}_q}[f(x) \neq  g_s(x)] \geq \tfrac{1}{2} \right\}
+\]
+Using this:
+\begin{align*}
+    \rho &= \Pr_{x,s}\big[f(x) \neq  \textstyle \sum_{i=1}^{d+1} C_i \cdot f(x+is)\big]
+= \Pr_{x,s}\big[f(x) \neq g_s(x)\big] \\
+         &= \underbrace{\Pr_{x}[x \in B] \cdot \Pr_{s}[f(x) \neq g_s(x) \mid x \in B] + \Pr_{x}[x \notin B] \cdot \Pr_{s}[f(x) \neq g_s(x) \mid x \notin B]}_{\text{by law of total probability}} \\
+         &\geq \Pr_{x}[x \in B] \cdot \Pr_{s}[f(x) \neq g_s(x) \mid x \in B] \\
+         &\geq \Pr_{x}[x \in B] \cdot \min_{x \in B} \Pr_{s}[f(x) \neq g_s(x)] \\
+         &\geq \frac{|B|}{|\mathbb{F}_q|} \cdot \frac{1}{2}
+\end{align*}
+Rearranging gives $|B| \leq 2\rho \cdot |\mathbb{F}_q|$, i.e.\ at most a $2\rho$ fraction of points are bad.
+
+Furthermore, $g(x) = f(x)$ for all $x \notin B$ so the functions $g$ and $f$ can only disagree on bad points, of which there are at most $2\rho \cdot |\mathbb{F}_q|$. Therefore:
+\[
+    \Pr_{x \in \mathbb{F}_q}[g(x) \neq f(x)] \leq \frac{|B|}{|\mathbb{F}_q|} \leq 2\rho
+\]
+Therefore, $g$ is $2\rho$-close to $f$.
+\end{proof}
+
+\begin{lemma}
+\label{lem:phi-concentration}
+    $\forall x \in \mathbb{F}_q$, \; $\Pr_{s} [g_s(x) = g(x)] \ge 1 - 2 \cdot (d+1) \rho$
+\end{lemma}
+
+\begin{proof}
+Fix $x \in \mathbb{F}_q$. Suppose we have $s, t \in \mathbb{F}_q$ such that $f$ passes the following checks:
+\begin{enumerate}
+    \item
+    $
+        f(x + is) = g_t(x + is) = \sum_{j=1}^{d+1} C_j \cdot f\big((x + is) + jt\big) \quad \text{for all } i \in \{1, \ldots, d+1\}
+    $
+    \item
+    $
+        f(x + jt) = g_s(x + jt) = \sum_{i=1}^{d+1} C_i \cdot f\big((x + jt) + is\big) \quad \text{for all } j \in \{1, \ldots, d+1\}
+    $
+\end{enumerate}
+
+Then the pair casts the same vote, i.e. $g_s(x) = g_t(x)$. Indeed:
+\[\sum_{i=1}^{d+1} C_i \cdot f(x+is) = \sum_{i=1}^{d+1} C_i \sum_{j=1}^{d+1} C_j \cdot f((x+is)+jt) = \sum_{j=1}^{d+1} C_j \sum_{i=1}^{d+1} C_i \cdot f((x+jt)+is) = \sum_{j=1}^{d+1} C_j \cdot f(x+jt)\]
+By taking the contrapositive:
+\[
+\Pr_{s,t}[g_s(x) \neq g_t(x)]
+\;\leq\;
+\Pr_{s,t}\left[
+    \begin{aligned}
+    &\{\exists\, i :\ f(x+is) \neq g_t(x + is) \}
+    \ \text{ or } \ \\
+    &\{\exists\, j : \ f(x+jt) \neq g_s(x + jt) \}
+    \end{aligned}
+\right]
+\]
+
+We proceed to take a union bound.
+
+Fix $i \in \{1, \ldots, d+1\}$. Consider the event $\{f(x+is) \neq g_t(x + is) \}$.
+
+This event is exactly an instance of the local condition evaluated at
+$(x+is, t)$ so:
+\[
+    \Pr_{s,t}[f(x+is) \neq g_t(x + is)] \le \rho
+\]
+This holds for every fixed $i$ so by a union bound over all $d+1$ choices:
+\[
+    \Pr_{s,t}[\exists\, i :\ f(x+is) \neq g_t(x + is)] \leq (d+1)\rho
+\]
+Similarly an analogous argument for $j$ gives:
+\[
+    \Pr_{s,t}[\exists\, j :\ f(x+jt) \neq g_s(x + jt)] \leq (d+1)\rho
+\]
+Altogether:
+\[
+    \Pr_{s,t}[g_s(x) \neq g_t(x)]
+    \;\leq\; (d+1)\rho + (d+1)\rho \;=\; 2(d+1)\rho
+\]
+
+\bigskip
+
+Define $p_v = \Pr_{s}[g_s(x) = v]$ for each $v \in \mathbb{F}_q$.
+
+Let $p^* = \max_v p_v = \Pr_s[g_s(x) = g(x)]$. It suffices to show that $p^* \ge 1 - 2 \cdot (d+1)\rho $. \\[-4pt]
+
+\bigskip
+
+Using the above gives:
+\[
+    1 - 2 \cdot (d+1)\rho \;\leq\; \Pr_{s,t}[g_{s}(x) = g_{t}(x)] = \sum_{v \in \mathbb{F}_q} \Pr_{s}[g_{s}(x) = v] \cdot \Pr_{t}[g_{t}(x) = v] = \sum_{v \in \mathbb{F}_q} p_v^2 \leq p^* \cdot \sum_{v \in \mathbb{F}_q} p_v = p^*
+\]
+
+Therefore:
+\[\Pr_{s} [g_s(x) = g(x)] \ge 1 - 2 \cdot (d+1) \rho\]
+\end{proof}
+
+\begin{lemma}
+\label{lem:phi-homomorphism}
+    $\forall x,s \in \mathbb{F}_q$, \; $\sum_{i=0}^{d+1} C_i \cdot g(x + is) = 0$
+\end{lemma}
+
+\begin{proof}
+Fix $x, s \in \mathbb{F}_q$. Define:
+\[
+p_{x,s} := \Pr_{t_1, t_2 \in \mathbb{F}_q}\!\Big[ \sum_{i=0}^{d+1} C_i \cdot g(x+is) \neq 0\Big]
+\]
+
+Note that $p_{x,s} \in \{0,1\}$ since the event
+$\big\{\sum_{i=0}^{d+1} C_i \cdot g(x+is) \neq 0\big\}$ does not depend on $t_1, t_2 \in \mathbb{F}_q$.
+
+It suffices to show $p_{x,s} = 0$ by showing $p_{x,s} < 1$.
+
+\bigskip
+Suppose we have $t_1, t_2 \in \mathbb{F}_q$ such that the following conditions are satisfied:
+\begin{enumerate}
+    \item $g(x+is) = \sum_{j=1}^{d+1} C_j \cdot f((x+is)+j(t_1 + i t_2))$ for all $i \in \{0, 1, \ldots, d+1\}$
+    \item $\sum_{i=0}^{d+1} C_i \cdot f((x+jt_1) + i(s+jt_2)) = 0$ for all $j \in \{1, \ldots, d+1\}$
+\end{enumerate}
+Then:
+\begin{align*}
+    \sum_{i=0}^{d+1} C_i \cdot g(x+is)
+        &= \sum_{i=0}^{d+1} C_i \cdot \Big[\sum_{j=1}^{d+1} C_j \cdot f\bigl((x+is)+j(t_1 + i t_2)\bigr) \Big] \\
+        &= \sum_{j=1}^{d+1} C_j \cdot \Big[\sum_{i=0}^{d+1} C_i \cdot f\bigl((x+jt_1) + i(s+jt_2)\bigr) \Big] \\
+        &= \sum_{j=1}^{d+1} C_j \cdot 0 \;=\; 0
+\end{align*}
+By taking the contrapositive:
+\begin{align*}
+p_{x,s} &= \Pr_{t_1, t_2}\!\Big[\sum_{i=0}^{d+1} C_i \cdot g(x+is) \neq 0\Big]
+    \leq \Pr_{t_1,t_2}\left[
+    \begin{aligned}
+    &\big\{\exists\, i :\ g(x+is) \neq \textstyle \sum_{j=1}^{d+1} C_j \cdot f((x+is)+j(t_1 + i t_2))\big\}
+    \ \text{ or } \ \\
+    &\big\{\exists\, j :\  \textstyle \sum_{i=0}^{d+1} C_i \cdot f((x+jt_1) + i(s+jt_2)) \neq 0\big\}
+    \end{aligned}
+\right]
+\end{align*} \\[-10pt]
+
+We proceed to take a union bound.
+
+Fix $i \in \{0, 1, \ldots, d+1\}$. By invoking  Lemma~\ref{lem:phi-concentration}:
+\[
+    \Pr_{t_1,t_2}\Big[g(x+is) \neq \sum_{j=1}^{d+1} C_j \cdot f\big((x+is)+j(t_1+it_2)\big)\Big]
+    \;\leq\; 2(d+1)\rho
+\]
+This holds for every fixed $i$ so by a union bound over all $d+2$ choices:
+\[
+    \Pr_{t_1,t_2}\Big[\exists\, i :\ g(x+is) \neq \sum_{j=1}^{d+1} C_j \cdot f((x+is)+j(t_1 + i t_2))\Big]
+    \;\leq\; (d+2)\cdot 2(d+1)\rho
+\]
+
+\newpage
+
+Fix $j \in \{1, \ldots, d+1\}$. Note that this event is exactly an instance of the local condition evaluated at $(x+ jt_1, s + jt_2)$ so:
+\[
+    \Pr_{t_1,t_2}\Big[\sum_{i=0}^{d+1} C_i \cdot f\big((x+jt_1)+i(s+jt_2)\big) \neq 0\Big] \le \rho
+\]
+This holds for every fixed $j$ so by a union bound over all $d+1$ choices:
+\[
+    \Pr_{t_1,t_2}\Big[\exists\, j \text{ s.t. } \sum_{i=0}^{d+1} C_i f\big((x+jt_1)+i(s+jt_2)\big) \neq 0\Big]
+    \;\leq\; (d+1)\rho
+\]
+
+Altogether:
+\[
+    p_{x,s} \;\leq\; (d+2)\cdot 2(d+1)\rho \;+\; (d+1)\rho \;=\; (d+1)(2d+5)\rho
+\] \\[-10pt]
+
+Note that $(d+1)(2d+5) \leq 2(d+2)^2$ for all $d \geq 0$. Further, recall that $\rho < \delta_0 = \tfrac{1}{2(d+2)^2}$ so:
+\[
+    p_{x,s} \;\leq\; 2(d+2)^2 \rho \;<\; 1
+\]
+\end{proof}
+
+Note that Proposition~\ref{prop:rs-soundness} follows directly from Lemma~\ref{lem:phi-close} and Lemma~\ref{lem:phi-homomorphism}. \\
+We can now complete the proof of Theorem \ref{thm:RS}.
+
+\begin{proof}[Proof of Theorem~\ref{thm:RS}.]
+We verify completeness and soundness.
+
+\begin{description}[itemsep=6pt, topsep=4pt]
+    \item[\textit{Completeness.}]
+          Suppose $f$ is a polynomial of degree at most $d$. By Corollary~\ref{cor:local-char}:
+          \[\sum_{i=0}^{d+1} C_i \cdot f(x + is) = 0 \quad \forall x, s \in \mathbb{F}_q \]
+          So the test always accepts. Therefore,
+          $\Pr[\text{Algorithm~\ref{alg:RS} accepts}] = 1$.
+
+    \item[\textit{Soundness.}]
+          Suppose $f$ is $\delta$-far from every polynomial of degree at most $d$. Let $\rho := \Pr[\text{Algorithm~\ref{alg:RS} rejects}]$.
+
+          \begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+              \item \textbf{$\rho \ge \delta_0$.}\;
+                    The bound $\rho \ge \min(\delta/2,\, \delta_0)$ is immediate.
+
+              \item \textbf{$\rho < \delta_0$.}\;
+                    $f$ is $2\rho$-close to
+                    some polynomial of degree at most $d$ by Proposition~\ref{prop:rs-soundness}, so
+                    $\delta \le 2\rho$ which gives $\rho \ge \delta/2$.
+                    The bound $\rho \ge \min(\delta/2,\, \delta_0)$ is then immediate.
+          \end{enumerate}
+
+          \noindent Therefore, $\Pr[\text{Algorithm~\ref{alg:RS} rejects}] \ge \min(\delta/2,\, \delta_0)$.
+\end{description}
+\end{proof}
+
+\section{Extension to Multivariate Polynomials}
+
+We extend the low-degree test to the multivariate setting, i.e.\ to functions
+$f : \mathbb{F}_q^m \to \mathbb{F}_q$. \\
+We now require the stronger assumption $2d<q$.
+
+\begin{theorem}
+\label{thm:local-char-multi}
+    A function $f : \mathbb{F}_q^m \to \mathbb{F}_q$ is a polynomial of total degree
+    at most $d$ if and only if:
+    \[
+        \sum_{i=0}^{d+1} C_i \cdot f(\mathbf{a} + i\mathbf{b}) = 0
+        \quad \forall\, \mathbf{a}, \mathbf{b} \in \mathbb{F}_q^m
+    \]
+\end{theorem}
+
+\begin{remark}
+Theorem~\ref{thm:local-char-multi} says that $f$ is a multivariate polynomial of
+total degree at most $d$ if and only if its restriction to every affine line in
+$\mathbb{F}_q^m$ is a univariate polynomial of degree at most $d$. This is
+known as the lines condition.
+\end{remark}
+
+\begin{lemma}
+\label{lem:sz}
+    Let $p : \mathbb{F}_q^m \to \mathbb{F}_q$ be a nonzero polynomial of total
+    degree at most $e$. Then:
+    \[\Pr_{\mathbf{x} \in \mathbb{F}_q^m}[p(\mathbf{x}) = 0] \leq \frac{e}{q} \]
+\end{lemma}
+
+\begin{proof}
+We proceed by induction on $m$.
+
+\textbf{Base Case.} $m=1$.
+
+This is immediate since a nonzero
+univariate polynomial of degree at most $e$ has at most $e$ roots.
+
+\textbf{Inductive Case.} $m>1$. Assume the induction hypothesis holds for all polynomials in fewer than $m$ variables. Let $\mathbf{x}' = (x_1, \ldots, x_{m-1})$. Write:
+\[
+    p(\mathbf{x}',x_m)
+    =\sum_{i=0}^{e}p_i(\mathbf{x}')x_m^i,
+\]
+This groups the terms of $p$ by their power of $x_m$. Further, since $p \not\equiv 0$, there exists some coefficient $p_i \ne 0$. Pick $i^*$ to be the largest such index such that $p_{i^*} \not\equiv 0$.
+
+Observe that:
+\[
+    \{p(\mathbf{x})=0\}
+    \subseteq
+    \{p_{i^*}(\mathbf{x}')=0\}
+    \cup
+    \bigl(
+        \{p_{i^*}(\mathbf{x}')\neq0\}
+        \cap
+        \{p(\mathbf{x}',x_m)=0\}
+    \bigr)
+\]
+Thus:
+\[
+    \Pr_{\mathbf{x}}[p(\mathbf{x})=0]
+    \le
+    \Pr_{\mathbf{x}'}[p_{i^*}(\mathbf{x}')=0]
+    +
+    \Pr_{\mathbf{x}}
+    \bigl[
+        p(\mathbf{x}',x_m)=0
+        \mid
+        p_{i^*}(\mathbf{x}')\neq0
+    \bigr]
+\]
+
+The polynomial $p_{i^*}$ has total degree at most $e-i^*$ so by the induction hypothesis:
+\[
+    \Pr_{\mathbf{x}'}[p_{i^*}(\mathbf{x}')=0]
+    \le\frac{e-i^*}{q}
+\]
+
+Moreover, if $p_{i^*}(\mathbf{x}')\neq0$, then the map $x_m\mapsto p(\mathbf{x}',x_m)$ is a nonzero univariate polynomial of degree exactly $i^*$ so by the induction hypothesis:
+\[
+    \Pr_{x_m}
+    \bigl[
+        p(\mathbf{x}',x_m)=0
+        \mid
+        p_{i^*}(\mathbf{x}')\neq0
+    \bigr]
+    \le
+    \frac{i^*}{q}
+\]
+
+Therefore:
+\[
+    \Pr_{\mathbf{x}}[p(\mathbf{x})=0]
+    \le
+    \frac{e-i^*}{q}
+    +
+    \frac{i^*}{q}
+    =
+    \frac{e}{q}
+\]
+This completes the induction.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:local-char-multi}]
+The direction $(\Rightarrow)$ is immediate. Suppose $f \in \mathcal P_{d,m}$. Then the restriction $z \mapsto f(\mathbf a+z\mathbf b)$ is a univariate polynomial of degree at most $d$ for every $\mathbf a,\mathbf b \in \mathbb F_q^m$. \\ By applying Corollary~\ref{cor:local-char}:
+\[
+\sum_{i=0}^{d+1} C_i\,f(\mathbf a+i\mathbf b)=0
+\]
+
+For the direction $(\Leftarrow)$, suppose $f$ satisfies the lines condition, i.e. that every restriction of $f$ to an affine line is a univariate polynomial of degree at most $d$.
+
+We proceed to show $f \in \mathcal P_{d,m}$ by induction on the dimension $m$.
+
+\textbf{Base Case.} $m=1$.
+
+This is exactly Corollary~\ref{cor:local-char}.
+
+\textbf{Inductive Case.} $m>1$. Assume the induction hypothesis holds for all polynomials in fewer than $m$ variables. Let $\mathbf{x} = (\mathbf{x}', x_{m})$ where $\mathbf{x}' = (x_1, \ldots, x_{m-1})$.
+
+\medskip
+\textit{\textbf{Step 1.} A coarse bound $\deg(f)\le 2d$.}
+
+Define:
+\[f_e(\mathbf x'):=f(\mathbf x',e) \quad \text{for each } e\in\mathbb F_q \]
+
+i.e. the restriction of $f$ to the hyperplane $x_m=e$.
+
+Every affine line $L'=\{\mathbf a'+z\mathbf b'\} \subseteq \mathbb F_q^{m-1}$ can be lifted to the affine line $L=\{(\mathbf a'+z\mathbf b',\,e)\} \subseteq \mathbb F_q^m$. Thus, $f_e$ restricted to $L'$ is exactly $f$ restricted to $L$. $f$
+satisfies the lines condition on $L$ so $f_e$ satisfies the lines condition on $L'$. Thus the induction hypothesis gives $f_e\in\mathcal P_{d,m-1}$ for every $e\in\mathbb F_q$.
+
+Fix $\mathbf x'$. The map $x_m\mapsto f(\mathbf x',x_m)$ is the restriction
+of $f$ to the affine line $L = \{ (\mathbf{x}', 0) + z \mathbf e_m : z \in \mathbb F_q\}$, so it is a polynomial of degree at most $d$ by the lines condition. Since $q>d$, the $d+1$ points $0,1,\ldots,d\in\mathbb F_q$ are distinct. A polynomial of degree at most $d$ is uniquely determined by its values at any $d+1$ distinct points, so $x_m\mapsto f(\mathbf x',x_m)$ is determined by its values at $x_m=0,1,\ldots,d$. \\ Let $\delta_0,\ldots,\delta_d$ be the corresponding degree-$d$ lagrange basis polynomials. Then:
+\[
+f(\mathbf x',x_m)=\sum_{e=0}^{d}\delta_e(x_m)\,f_e(\mathbf x')
+\]
+Each term has total degree at most $\deg_{x_m}(\delta_e)+\deg(f_e)\le d+d=2d$. Hence:
+\[
+\deg(f)\le 2d
+\]
+
+\medskip
+\textit{\textbf{Step 2.} Refining to $\deg(f)\le d$.}
+
+Let $D=\deg(f)$. Let $f^{(D)}$ denote the sum of all terms of $f$ with total degree exactly $D$. Note that $f^{(D)}$ cannot be the zero polynomial since $D=\deg(f)$. Our goal is to find a point $\mathbf h\in\mathbb F_q^m$ at which $f^{(D)}(\mathbf h)\neq0$ which we use to build a univariate restriction of $f$ of degree exactly $D$.
+
+Over a finite field, a nonzero polynomial need not attain a nonzero value anywhere (e.g.\ $x^q-x$ vanishes on all of $\mathbb F_q$), so the existence of such a point $\mathbf h\in\mathbb F_q^m$ requires an argument. Note that $f^{(D)}$ is a nonzero polynomial of degree $D$ so by invoking Lemma~\ref{lem:sz}:
+\[
+    \Pr_{\mathbf x}\big[f^{(D)}(\mathbf x)=0\big]\le\frac{D}{q}
+\]
+This probability is strictly less than $1$ since $D \le 2d<q$, so $f^{(D)}$ cannot vanish at every point of $\mathbb F_q^m$. Hence there exists a point $\mathbf h\in\mathbb F_q^m$ with $f^{(D)}(\mathbf h)\neq0$.
+
+\newpage
+
+Consider the restriction:
+\[g_{\mathbf h}(z):=f(z\mathbf h)\]
+\\[-4pt]
+Note that $f=\sum_j f^{(j)}$ and $f^{(j)}(z\mathbf h)=z^j f^{(j)}(\mathbf h)$ so:
+\[
+g_{\mathbf h}(z)=\sum_j f^{(j)}(\mathbf h)\,z^j
+\]
+This polynomial has degree exactly $D$ since $f^{(D)}(\mathbf h)\neq0$. On the other hand, $g_{\mathbf h}$ is the restriction of $f$ to the affine line $\{z\mathbf h : z\in\mathbb F_q\}$, so the lines condition gives $\deg(g_{\mathbf h})\le d$.
+
+Therefore $D\le d$, so $f\in\mathcal P_{d,m}$.
+\end{proof}
+
+Hence, the previous low-degree test extends to the multivariate setting without modifications:
+
+\bigskip
+
+\begin{algorithm}[Multivariate Rubinfeld--Sudan Test]
+\label{alg:RS-multi}
+\begin{enumerate}
+    \item Sample $\mathbf{x}, \mathbf{s} \in \mathbb{F}_q^m$
+    \item Query $f$ at $\mathbf{x}, \mathbf{x}+\mathbf{s}, \mathbf{x}+2\mathbf{s},
+        \ldots, \mathbf{x}+(d+1)\mathbf{s}$
+    \item Accept iff $\displaystyle\sum_{i=0}^{d+1} C_i \cdot f(\mathbf{x} + i\mathbf{s}) = 0$
+\end{enumerate}
+\end{algorithm}
+
+\begin{remark}
+Algorithm~\ref{alg:RS-multi} samples a random affine line through $\mathbb{F}_q^m$ and checks that the restriction of $f$ to that line satisfies the univariate local characterization. The query complexity remains $d+2 = O(d)$ independent of the number of variables $m$.
+\end{remark}
+
+\smallskip
+
+\begin{theorem}
+\label{thm:RS-multi}
+    Algorithm~\ref{alg:RS-multi}, when given oracle access to a function
+    $f : \mathbb{F}_q^m \to \mathbb{F}_q$, satisfies the following:
+    \begin{description}[itemindent=1.5em, leftmargin=0pt, topsep=3pt, itemsep=3pt]
+        \item[\normalfont\bfseries\itshape Completeness.] If $f \in \mathcal{P}_{d,m}$,
+            then $\Pr[\text{Algorithm~\ref{alg:RS-multi} accepts}] = 1$
+        \item[\normalfont\bfseries\itshape Soundness.] If $\delta(f, \mathcal{P}_{d,m})
+            \geq \delta$, then $\Pr[\text{Algorithm~\ref{alg:RS-multi} rejects}]
+            \geq \min(\delta/2,\, \delta_0)$
+    \end{description}
+\end{theorem}
+
+\smallskip
+
+The proof of Theorem~\ref{thm:RS} carries over verbatim to the multivariate
+setting. Every argument in
+Lemmas~\ref{lem:phi-close}--\ref{lem:phi-homomorphism} depends only on the
+affine structure of the domain, e.g. points, directions, arithmetic
+progressions, so replacing scalars by vectors therefore yields the same
+soundness analysis. In particular, the constant
+$
+    \delta_0 = \frac{1}{2(d+2)^2}
+$
+is unchanged, since it depends only on the number of sampled offsets
+$i,j \in \{0,\ldots,d+1\}$ and not on the ambient dimension.
+
+\smallskip
+
+\begin{remark}
+A striking feature of Theorem~\ref{thm:RS-multi} is that both the query complexity and the soundness bound are independent of the ambient dimension $m$. Repeating Algorithm~\ref{alg:RS-multi} $O(d^2)$ times yields a low-degree test for $\mathcal{P}_{d,m}$ with query complexity $O(d^3)$ and constant soundness error for any constant relative distance $\delta$, regardless of the number of variables $m$.
+\end{remark}
+
+
+
+\bibliographystyle{alpha}
+\bibliography{references}
+
+\end{document}
