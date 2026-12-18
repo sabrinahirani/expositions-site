@@ -344,15 +344,12 @@ function buildNote(note, site, bib, nav) {
 
 function buildIndex(site) {
   const items = site.notes.map((n) => {
-    const deps = (n.builds_on ?? []).map((s) => site.bySlug[s]).filter(Boolean)
-      .map((d) => `<a href="${d.slug}/">${esc(d.title)}</a>`).join(', ');
     return `
       <li class="card">
         <div class="card-row">
           <a class="card-title" href="${n.slug}/">${esc(n.title)}</a>
           ${n.date ? `<time class="card-date">${esc(n.date)}</time>` : ''}
         </div>
-        ${deps ? `<div class="card-meta"><span class="deps">Builds on ${deps}</span></div>` : ''}
       </li>`;
   }).join('');
 
@@ -367,7 +364,7 @@ function buildIndex(site) {
 </head>
 <body class="index">
 <header class="topbar">
-  <a class="brand" href="./">${esc(site.title)}</a>
+  <a class="brand" href="./"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.3 5.2 7.9 4.6 4 4.6v13.2c3.9 0 6.3.6 8 1.9 1.7-1.3 4.1-1.9 8-1.9V4.6c-3.9 0-6.3.6-8 1.9zm0 0v13.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>${esc(site.title)}</a>
   <div class="tools"><button class="tool" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐</button></div>
 </header>
 <main class="index-main">

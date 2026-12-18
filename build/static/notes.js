@@ -24,11 +24,28 @@
     rest.className = 'proof-rest';
     while (head.nextSibling) rest.appendChild(head.nextSibling);
     head.after(rest);
-    head.setAttribute('role', 'button');
-    head.tabIndex = 0;
-    const toggle = () => proof.classList.toggle('collapsed');
-    head.addEventListener('click', toggle);
-    head.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+
+    const chevron = (dir) => `<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="${dir === 'down' ? 'M3 4.5l3 3 3-3' : 'M3 7.5l3-3 3 3'}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.className = 'proof-toggle proof-show';
+    show.innerHTML = `Show proof ${chevron('down')}`;
+    head.after(show);
+    show.addEventListener('click', () => proof.classList.remove('collapsed'));
+
+    const row = document.createElement('div');
+    row.className = 'proof-hide-row';
+    const hide = document.createElement('button');
+    hide.type = 'button';
+    hide.className = 'proof-toggle proof-hide';
+    hide.innerHTML = `Hide proof ${chevron('up')}`;
+    row.appendChild(hide);
+    proof.appendChild(row);
+    hide.addEventListener('click', () => {
+      proof.classList.add('collapsed');
+      // keep the reader where the proof was, not far below it
+      if (head.getBoundingClientRect().top < 60) head.scrollIntoView({ block: 'center' });
+    });
   }
 
   const proofBtn = document.getElementById('proof-toggle');
@@ -124,11 +141,16 @@
     const byId = new Map(tocLinks.map((a) => [decodeURIComponent(a.getAttribute('href').slice(1)), a]));
     const heads = [...byId.keys()].map((id) => document.getElementById(id)).filter(Boolean);
     const visible = new Set();
+    const topItems = [...document.querySelectorAll('.toc li')].filter((li) => !li.parentElement.closest('li'));
     const update = () => {
       let current = heads[0];
       for (const h of heads) if (h.getBoundingClientRect().top < 120) current = h;
       tocLinks.forEach((a) => a.classList.remove('active'));
-      byId.get(current?.id)?.classList.add('active');
+      const link = byId.get(current?.id);
+      link?.classList.add('active');
+      // only the current section shows its subsections
+      const section = topItems.find((li) => li.contains(link));
+      topItems.forEach((li) => li.classList.toggle('current', li === section));
     };
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => en.isIntersecting ? visible.add(en.target) : visible.delete(en.target));

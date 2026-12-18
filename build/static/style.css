@@ -51,7 +51,7 @@
 
 * { box-sizing: border-box; }
 
-html { font-size: 106.25%; -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
+html { font-size: 93.75%; -webkit-text-size-adjust: 100%; scroll-padding-top: 5rem; }
 
 body {
   margin: 0;
@@ -81,10 +81,7 @@ a:hover { color: var(--accent-strong); }
   font-size: 0.85rem;
 }
 .brand { color: var(--text); font-weight: 600; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 0.55rem; }
-.brand::before {
-  content: ""; width: 0.7rem; height: 0.7rem; border-radius: 3px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-}
+.logo { width: 1.15rem; height: 1.15rem; color: var(--accent); flex: none; }
 .brand:hover { color: var(--text); }
 .tools { display: flex; gap: 0.4rem; align-items: center; }
 .tool {
@@ -95,6 +92,18 @@ a:hover { color: var(--accent-strong); }
 }
 .tool:hover { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 .tool[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+.tool {
+  font-family: var(--font); font-weight: 500; font-size: 0.68rem; line-height: 1.4;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--text); background: var(--bg);
+  border: 1px solid var(--text); border-radius: 0;
+  padding: 0.25rem 0.65rem;
+}
+a.tool { display: inline-flex; align-items: center; }
+.tool:hover { color: var(--text); background: var(--bg); border-color: var(--text); }
+.tool[aria-pressed="true"], .tool:active {
+  color: var(--bg); background: var(--text); border-color: var(--text);
+}
 
 /* ---- layout ------------------------------------------------------------ */
 
@@ -142,7 +151,7 @@ a:hover { color: var(--accent-strong); }
   .toc details[open] summary::after { content: " ↑"; }
 }
 @media (max-width: 40rem) {
-  html { font-size: 100%; }
+  html { font-size: 90%; }
   .layout { padding: 0 1.1rem; }
   .paper { padding-top: 2rem; }
   .topbar { padding: 0 1rem; }
@@ -150,7 +159,7 @@ a:hover { color: var(--accent-strong); }
 
 /* ---- headings ---------------------------------------------------------- */
 
-.title-block { margin-bottom: 2.5rem; padding-bottom: 2rem; border-bottom: 1px solid var(--rule); }
+.title-block { margin-bottom: 2rem; }
 .title { font-size: 2.6rem; line-height: 1.1; font-weight: 600; margin: 0 0 0.75rem; letter-spacing: -0.03em; }
 .builds-on { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .builds-on a { font-weight: 500; }
@@ -181,77 +190,30 @@ em { font-style: italic; }
 
 /* ---- theorem-like environments ---------------------------------------- */
 
-.thm {
-  margin: 1.75rem 0;
-  padding: 1.05rem 1.3rem;
-  border-radius: var(--radius);
-  position: relative;
-}
+.thm { margin: 1.6rem 0; position: relative; }
 .thm > :last-child { margin-bottom: 0; }
 .thm-head { font-weight: 600; font-style: normal; }
 .thm-head .thm-name, .thm-head .thm-num { color: var(--accent); }
 .thm-title { font-weight: 500; color: var(--text-2); }
 
-/* theorems, lemmas, propositions, corollaries */
-.style-plain {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-}
-
-/* definitions, examples */
-.style-definition {
-  background: var(--bg);
-  border: 1px solid var(--rule);
-  box-shadow: 0 1px 2px rgb(24 24 27 / 0.04);
-}
-
-/* remarks: quiet, no card */
-.style-remark {
-  padding: 0.1rem 0 0.1rem 1.15rem;
-  border-radius: 0;
-  border-left: 2px solid var(--accent-line);
-  color: var(--text-2);
-}
+/* no boxes: environments read as part of the text, like the PDF */
+.style-plain > :not(.thm-head) { font-style: italic; }
 .style-remark .thm-head .thm-name { color: var(--text); }
-
-/* algorithms / protocols */
-.style-algorithm {
-  border: 1px solid var(--rule);
-  background: var(--surface);
-  padding: 0;
-  overflow: hidden;
-}
-.style-algorithm > .thm-head {
-  padding: 0.7rem 1.3rem;
-  border-bottom: 1px solid var(--rule);
-  background: var(--bg);
-  font-size: 0.92rem;
-}
-.style-algorithm > :not(.thm-head) { margin-left: 1.3rem; margin-right: 1.3rem; }
-.style-algorithm > :nth-child(2) { margin-top: 1rem; }
-.style-algorithm > :last-child { margin-bottom: 1.1rem; }
-.style-algorithm figure {
-  background: var(--bg); border: 1px solid var(--rule); border-radius: 10px;
-  padding: 1rem 0.75rem 0.75rem;
-}
-
+.style-algorithm > .thm-head { display: block; margin-bottom: 0.6rem; }
 /* proofs */
 .proof { margin: 1.25rem 0 1.9rem; position: relative; }
-.proof-head { font-weight: 600; color: var(--text-2); cursor: pointer; user-select: none; }
-.proof-head:hover { color: var(--accent); }
-.proof-head::after {
-  content: "Hide"; font-weight: 500; font-size: 0.68rem; white-space: nowrap;
-  color: var(--accent); background: var(--accent-soft); border-radius: 999px;
-  padding: 0.12rem 0.55rem;
-  position: absolute; right: calc(100% + 0.9rem); top: 0.3rem;
-  opacity: 0; transition: opacity 0.15s;
+.proof-head { font-weight: 600; color: var(--text-2); }
+.proof-toggle {
+  font: inherit; font-size: 0.72rem; font-weight: 500; font-style: normal;
+  text-transform: uppercase; letter-spacing: 0.08em; line-height: 1;
+  color: var(--muted); background: none; border: 0; padding: 0.2rem 0; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 0.3rem; vertical-align: 0.1em;
 }
-.proof:hover .proof-head::after, .proof.collapsed .proof-head::after { opacity: 1; }
-.proof.collapsed .proof-head::after { content: "Show proof"; }
-@media (max-width: 62rem) {
-  .proof-head::after { position: static; margin-left: 0.6em; vertical-align: 0.1em; }
-  .proof:not(.collapsed) .proof-head::after { display: none; }
-}
+.proof-toggle:hover { color: var(--text); }
+.proof-toggle .chev { width: 0.8rem; height: 0.8rem; }
+.proof-show { display: none; margin-left: 0.6rem; }
+.proof.collapsed .proof-show { display: inline-flex; }
+.proof-hide-row { clear: both; padding-top: 0.15rem; }
 .proof.collapsed > :not(:first-child), .proof.collapsed .proof-rest { display: none; }
 .proof.collapsed { margin-bottom: 1.1rem; }
 .qed {
@@ -347,10 +309,10 @@ ol.bib li { display: grid; grid-template-columns: 4.8rem 1fr; gap: 0.6rem; margi
 .lede { color: var(--muted); font-size: 1.1rem; margin-bottom: 3rem; max-width: 34rem; }
 .index-main h1 { margin-bottom: 2.5rem; }
 .cards { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--rule); }
-.card { position: relative; padding: 1.1rem 0; border-bottom: 1px solid var(--rule); }
+.card { position: relative; padding: 0.7rem 0; border-bottom: 1px solid var(--rule); }
 .card-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
-.card-title { font-size: 1.05rem; font-weight: 400; color: var(--text); }
-.card-date { flex: none; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-title { font-size: 0.85rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
+.card-date { flex: none; font-size: 0.85rem; letter-spacing: 0.06em; color: var(--text); font-variant-numeric: tabular-nums; }
 .card-title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .card-title:hover { color: var(--accent); }
 .card-summary { margin: 0.35rem 0 0.8rem; color: var(--text-2); font-size: 0.95rem; }
@@ -363,4 +325,20 @@ ol.bib li { display: grid; grid-template-columns: 4.8rem 1fr; gap: 0.6rem; margi
   .topbar, .toc, .pager, .preview { display: none !important; }
   .layout { display: block; }
   .proof.collapsed > *, .proof.collapsed .proof-rest { display: revert !important; }
+}
+
+/* ---- small caps labels (shared with the index page) ------------------- */
+.brand, .builds-on, .pager a, .toc summary {
+  text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; font-weight: 500;
+}
+.builds-on { color: var(--muted); }
+.builds-on a { color: var(--text); font-weight: 500; }
+.builds-on a:hover { color: var(--accent); }
+.pager a { font-weight: 400; }
+.pager span { font-size: 0.68rem; letter-spacing: 0.08em; }
+
+/* ---- contents: only the current section is expanded ------------------ */
+@media (min-width: 62.01rem) {
+  .toc li > ul { display: none; }
+  .toc li.current > ul { display: block; }
 }
