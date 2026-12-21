@@ -1335,6 +1335,228 @@ Taking $|\mathbb F| = \poly(|\phi|)$ sufficiently large makes this at most $\tfr
 
 Theorem~\ref{thm:nexp-pcp} follows since $\OSAT$ is $\NEXP$-complete.
 
+\section{PCP for NTIME}
+
+We have seen a PCP for $\NP$, \emph{i.e. for computations of size $\poly(n)$}, and a PCP for $\NEXP$, \emph{i.e. for computations of size $\exp(n)$}. However these results say nothing about computations of other sizes. We now generalize by stating the construction in terms of the running time $T$ of the computation.  Given $L \in \NTIME(T)$, we construct a PCP of length $\poly(T)$ whose verifier runs in time $\poly(|x|, \log T)$, i.e. \emph{verification costs only $\poly(\log T)$ after reading the input}.
+
+\begin{theorem}
+\label{thm:ntime-pcp}
+For every time function $T : \N \to \N$ with $T(n) = \Omega(n)$,
+\[
+    \NTIME(T) \subseteq \PCP\left[
+    \begin{aligned}
+        &\varepsilon_c = 0, \; \varepsilon_s = \tfrac12, \; \Sigma = \{0,1\}, \; \mathrm{pt} = \poly(T), \; \mathrm{vt} = \poly(|x|, \log T), \\
+        &\ell = \poly(T), \; q = \poly(\log T), \; r = \poly(\log T)
+    \end{aligned}
+    \right]
+\]
+\end{theorem}
+
+\begin{remark}
+     Note that setting $T = \poly(n)$ recovers the PCP for $\NP$ and setting $T = \exp(\poly(n))$ recovers the PCP for $\NEXP$.
+\end{remark}
+
+We proceed to achieve this by adapting the construction for $\NEXP$ with $\OSAT$. Note that an instance of $\NTIME(T)$ reduces to an instance $(m,n,\phi)$ of $\OSAT$ with $m,n = O(\log T)$ and $|\phi| = \poly(\log T)$.
+
+\begin{lemma}
+\label{lem:ntime-osat}
+For every language $L \in \NTIME(T)$ with $T(|x|) \ge |x|$, there is a $\poly(|x|, \log T)$-time algorithm $R$ such that for all $x$:
+\begin{enumerate}
+    \item[(1)] $R(x)$ outputs an instance $(m,n,\phi,z)$ of $\OSAT$ with $m,n = O(\log T)$ and $|\phi| = \poly(\log T)$.
+    \item[(2)] $x \in L$ if and only if $R(x) \in \OSAT$.
+\end{enumerate}
+\end{lemma}
+
+However the previous construction cannot be applied as is due to the following problems.
+
+\medskip
+\textbf{\textit{Problem \#1.}} The verifier must run in time $\poly(|x|, \log T)$. However, if the input $x$ was included in the formula $\phi$, then $|\phi| \ge |x|$, which may far exceed $\poly(\log T)$ when $T$ is close to linear. We therefore keep the input independent, i.e. $\phi$ describes only the transition structure of the computation, and the input $x$ is supplied separately as a string $z$ which must appear as a prefix of the assignment. This requires the following changes:
+\begin{enumerate}[label=(\arabic*)]
+    \item The previous \emph{arithmetization} of $\OSAT$ must be adapted to include the input $z$.
+    \item The verifier requires an additional \emph{input consistency check} to ensure that the oracle for the assignment really starts with $z$.
+\end{enumerate}
+
+\begin{definition}
+\label{def:osat-input}
+Let $m,n \in \N$. Let $\phi : \{0,1\}^{m+3n+3} \to \{0,1\}$ be a boolean formula. Let $z \in \{0,1\}^{\kappa}$ with $\kappa$ a power of two, viewed as a function $z : \{0,1\}^{\log \kappa} \to \{0,1\}$. We define the language:
+\[
+    \OSAT := \left\{ (m,n,\phi,z) \;\middle|\;
+    \begin{aligned}
+        &\exists\, A : \{0,1\}^n \to \{0,1\} \text{ such that } A|_{\{0,1\}^{\log \kappa} \times 0^{n - \log \kappa}} \equiv z \text{ and} \\
+        &\forall\, w \in \{0,1\}^m \;\forall\, v_1,v_2,v_3 \in \{0,1\}^n \quad \phi\bigl(w,v_1,v_2,v_3,A(v_1),A(v_2),A(v_3)\bigr) = 0
+    \end{aligned}
+    \right\}
+\]
+\end{definition}
+
+\medskip
+
+\textbf{\textit{Problem \#2.}} Recall that the proof for $\OSAT$ contains the evaluation table of $\hat{A} : \mathbb{F}^n \to \mathbb{F}$ so $\ell \ge |\mathbb{F}|^n$. Soundness requires $|\mathbb{F}| \ge \poly(|\phi|)$ and $|\phi| \ge n$. With $n = \Theta(\log T)$:
+\[
+    |\pi| \;\ge\; |\mathbb{F}|^n \;\ge\; n^n = (2^n)^{\log n} = \bigl(2^{O(\log T)}\bigr)^{\log\log T + O(1)} = \poly(T)^{\log\log T + O(1)}
+\]
+
+
+
+This is super-polynomial in $T$. Previously this was not an issue since we only required $\ell = \exp(n)$.
+
+The cost comes from indexing the assignment by the \emph{boolean} cube $\{0,1\}^n$, i.e. \emph{each of the $n$ variables contributes a factor of $|\mathbb F|$ to the length of the table}. We instead index the assignment by a \emph{larger} subset $H \subseteq \mathbb F$. Grouping the $n$ address bits into blocks of $\log|H|$ bits reduces the number of variables to $\overline n := n/\log|H|$, and the length of the table becomes:
+\[
+    |\mathbb F|^{\overline n} \;=\; |\mathbb F|^{n/\log|H|} \;=\; 2^{O(n)} \;=\; \poly(T)
+    \qquad \text{whenever } |\mathbb F| = \poly(|H|)
+\]
+This is the main new idea. We proceed to verify that each step of the construction for $\NEXP$ still holds when $\{0,1\}$ is replaced by $H$.
+
+\subsection{Arithmetization of $\OSAT$}
+
+Our goal is to replace the boolean formula $\phi$ with an arithmetic circuit so that checking membership in $\OSAT$ becomes equivalent to checking a polynomial identity. The difference from the \emph{previous arithmetization} is that the assignment is now indexed by $H^{\overline n}$ instead of $\{0,1\}^n$.
+
+Throughout assume $\log|H|$ divides $m$, $n$, $\log\kappa$ and write:
+\[
+    \overline m := \frac{m}{\log|H|}, \qquad \overline n := \frac{n}{\log|H|}, \qquad \overline\kappa := \frac{\log\kappa}{\log|H|}
+\]
+
+\smallskip
+\textbf{Notation.} We write addresses in base $|H|$ instead of base $2$. Fix a bijection $\mathrm{bin} : H \to \{0,1\}^{\log|H|}$ applied entry-wise to each tuple. For a tuple $u = (u_1,\ldots,u_k) \in H^k$, we write $\mathrm{bin}(u) := (\mathrm{bin}(u_1),\ldots,\mathrm{bin}(u_k)) \in \{0,1\}^{k\log|H|}$. A point $v \in H^{\overline n}$ is then an $n$-bit address $\mathrm{bin}(v) \in \{0,1\}^n$ written with $\overline n$ digits. Let $0_H := \mathrm{bin}^{-1}(0^{\log|H|})$ be the zero digit. The input $z$ sits at the addresses whose last $n - \log\kappa$ bits are zero, i.e. at the points $(u, 0_H^{\overline n - \overline\kappa})$ for $u \in H^{\overline\kappa}$.
+\begin{lemma}
+\label{lem:osat-arith-h}
+There is a transformation $\mathcal T$ such that $\mathcal T(\mathbb F, H, (m,n,\phi))$ runs in time $\poly(|\phi|, |H|, \log|\mathbb F|)$ and outputs an arithmetic circuit $C : \mathbb F^{\overline m + 3\overline n + 3} \to \mathbb F$ of size and total degree $\poly(|\phi|, |H|)$ such that:
+\begin{align*}
+    (m,n,\phi,z) \in \OSAT
+    \quad\Longleftrightarrow\quad
+    &\exists\, \hat A : \mathbb F^{\overline n} \to \mathbb F \text{ of individual degree } < |H| \text{ such that:} \\
+    &\text{(1) } \; \hat A(H^{\overline n}) \subseteq \{0,1\} \text{ and } \hat A(u, 0_H^{\overline n - \overline\kappa}) = z(\mathrm{bin}(u)) \text{ for all } u \in H^{\overline\kappa} \\
+    &\text{(2) } \; \forall\, w \in H^{\overline m}\ \forall\, v_1,v_2,v_3 \in H^{\overline n} \quad
+      C\bigl(w,v_1,v_2,v_3,\hat A(v_1),\hat A(v_2),\hat A(v_3)\bigr) = 0
+\end{align*}
+\end{lemma}
+
+\begin{proof}
+We have already proved the case where $\hat A$ is multilinear without the input condition with $H = \{0,1\}$, $\overline m = m$, $\overline n = n$. There we set $C := \hat\phi$, where $\hat\phi := \mathrm{arithmetize}(\mathbb F, \phi)$.
+
+This is not enough when $H \neq \{0,1\}$, i.e. \emph{$C$ receives tuples of elements of $H$ but $\hat\phi$ expects boolean inputs}. We therefore convert each element of $H$ into \emph{bit representations} using additional low-degree circuits.
+
+\smallskip
+Let $\mathrm{bin} : H \to \{0,1\}^{\log|H|}$ be an efficiently computable bijection with $0_H := \mathrm{bin}^{-1}(0^{\log|H|})$. Then for a tuple $u = (u_1,\ldots,u_k) \in H^k$, we write $\mathrm{bin}(u) := (\mathrm{bin}(u_1),\ldots,\mathrm{bin}(u_k)) \in \{0,1\}^{k\log|H|}$. Since $\mathrm{bin}$ is a bijection so is its extension to tuples. Let $\widehat{\mathrm{bin}} : \mathbb F \to \mathbb F^{\log|H|}$ be the low-degree extension of $\mathrm{bin}$, i.e. each coordinate is the polynomial of degree $< |H|$ that agrees with the corresponding bit of $\mathrm{bin}$ on $H$. Each coordinate can be evaluated in $\poly(|H|)$ field operations by lagrange interpolation. As with $\mathrm{bin}$, we apply $\widehat{\mathrm{bin}}$ entry-wise to tuples, so it agrees with $\mathrm{bin}$ on $H^k$.
+
+\smallskip
+The transformation $\mathcal T$ outputs the circuit:
+\[
+    C(w,v_1,v_2,v_3,a_1,a_2,a_3) := \hat\phi\bigl(\widehat{\mathrm{bin}}(w), \widehat{\mathrm{bin}}(v_1), \widehat{\mathrm{bin}}(v_2), \widehat{\mathrm{bin}}(v_3), a_1,a_2,a_3\bigr)
+\]
+i.e. \emph{$C$ extracts the bits of $w, v_1, v_2, v_3$ and then applies $\hat\phi$}. Each input to $\hat\phi$ is a polynomial of degree $< |H|$, so the total degree of $C$ is at most $\deg(\hat\phi) \cdot |H| \le |\phi| \cdot |H|$. Likewise, $C$ has size $\poly(|\phi|, |H|)$.
+
+\smallskip
+Completeness and soundness follow as in Lemma~\ref{lem:osat-arith}, taking $\hat A$ to be the low-degree extension of $A \circ \mathrm{bin}$. The input condition is preserved since $\mathrm{bin}(u, 0_H^{\overline n - \overline\kappa}) = (\mathrm{bin}(u), 0^{n-\log\kappa})$.
+\end{proof}
+
+\subsection{Input Consistency}
+
+Algorithm~\ref{alg:zero-on-subcube} already applies to any subset $H \subseteq \mathbb F$, so it can be used without any modification. The only addition is the \emph{input consistency check}, i.e. verifying that the assignment begins with the input $z$. Given oracle access to $\hat A : \mathbb F^{\overline n} \to \mathbb F$ of individual degree $< |H|$ and an input $z$, we must check that:
+\[
+    \hat A(u, 0_H^{\overline n - \overline\kappa}) \overset{?}{=} z(\mathrm{bin}(u)) \qquad \text{for all } u \in H^{\overline\kappa}
+\]
+
+Let $\hat z : \mathbb F^{\overline\kappa} \to \mathbb F$ be the low-degree extension over $H$ of $u \mapsto z(\mathrm{bin}(u))$, which has individual degree $< |H|$. Note that $\hat z$ can be evaluated at any point of $\mathbb F^{\overline\kappa}$ in $\poly(|H|^{\overline\kappa}) = \poly(\kappa)$ field operations, i.e. \emph{in time polynomial in the length of the input}. The check above is then exactly the following zero-on-subcube problem:
+\[
+    f_3(u) := \hat A(u, 0_H^{\overline n - \overline\kappa}) - \hat z(u), \qquad f_3|_{H^{\overline\kappa}} \overset{?}{\equiv} 0
+\]
+where $f_3$ has individual degree $< |H|$. Hence we can apply Algorithm~\ref{alg:zero-on-subcube} here. The verifier can evaluate $f_3$ at the final challenge with a query to $\hat A$ and an evaluation of $\hat z$.
+
+\subsection{PCP for $\NTIME(T)$}
+
+\begin{theorem}
+\label{thm:ntime-pcp}
+Let $T(|x|) \ge |x|$. Then:
+\[
+    \NTIME(T) \subseteq \PCP\bigl[\varepsilon_c=0,\ \varepsilon_s=\tfrac12,\
+    \Sigma=\{0,1\},\ \ell=\poly(T),\ q=\poly(\log T),\ r=O(\log T)\bigr]
+\]
+where the verifier runs in time $\poly(|x|, \log T)$.
+\end{theorem}
+
+We now combine the previous sections. Let $L \in \NTIME(T)$. Let $(m,n,\phi,z) := R(x)$ be the instance given by Lemma~\ref{lem:ntime-osat}. Let $C := \mathcal T(\mathbb F, H, (m,n,\phi))$ be the circuit given by Lemma~\ref{lem:osat-arith-h}. Define the following given a claimed witness extension $\pi_{\hat A} : \mathbb F^{\overline n} \to \mathbb F$:
+\begin{align*}
+    &f_1(a) := \pi_{\hat A}(a)\bigl(1-\pi_{\hat A}(a)\bigr) \\
+    &f_2(w,v_1,v_2,v_3) := C\bigl(w,v_1,v_2,v_3,\pi_{\hat A}(v_1),\pi_{\hat A}(v_2),\pi_{\hat A}(v_3)\bigr) \\
+    &f_3(u) := \pi_{\hat A}(u, 0_H^{\overline n - \overline\kappa}) - \hat z(u)
+\end{align*}
+
+By Lemma~\ref{lem:osat-arith-h}, $(m,n,\phi,z) \in \OSAT$ if and only if there exists $\hat A$ of individual degree $< |H|$ such that $f_1|_{H^{\overline n}} \equiv 0$, i.e. $\hat A$ is boolean on $H^{\overline n}$, $f_3|_{H^{\overline\kappa}} \equiv 0$, i.e. $\hat A$ begins with $z$, and $f_2|_{H^{\overline m + 3\overline n}} \equiv 0$, i.e. $C$ vanishes on $H^{\overline m + 3\overline n}$ after substituting $\hat A$ in at $v_1,v_2,v_3$.
+
+Note that $f_1$ has individual degree at most $2(|H|-1)$ and $f_3$ has individual degree at most $|H|-1$. For $f_2$, each monomial of $\hat\phi$ has total degree at most $|\phi|$ and each of its variables is replaced by either a coordinate of $\widehat{\mathrm{bin}}$ or a value of $\hat A$, both of degree at most $|H|-1$ in each variable. \\ Hence $f_2$ has individual degree at most $|\phi| \cdot (|H|-1)$.
+
+\bigskip
+\begin{algorithm}[PCP for $\NTIME(T)$]
+\label{alg:ntime-pcp}
+Given input $x$, oracle access to $f_{\pi_{\hat A}}$, the claimed low-degree extension $\pi_{\hat A} : \mathbb F^{\overline n} \to \mathbb F$ over $H$ of a witness $A : \{0,1\}^n \to \{0,1\}$, and oracle access to the claimed sumcheck strategy tables $\pi_{sc}^{(1)}$, $\pi_{sc}^{(2)}$ and $\pi_{sc}^{(3)}$ for $f_1$, $f_2$ and $f_3$, as in Algorithm~\ref{alg:zero-on-subcube}:
+\begin{enumerate}
+    \item Compute $(m,n,\phi,z) := R(x)$
+    \item Choose $H \subseteq \mathbb F$ with $|H| = \Theta(\log T)$ a power of two, and $|\mathbb F| = \poly(|H|)$
+    \item Compute $C := \mathcal T(\mathbb F, H, (m,n,\phi))$
+    \item Run Algorithm~\ref{alg:zero-on-subcube} on $f_1$ with $d = 2(|H|-1)$ and $\overline n$ variables
+    \item Run Algorithm~\ref{alg:zero-on-subcube} on $f_2$ with $d = |\phi|(|H|-1)$ and $\overline m + 3\overline n$ variables
+    \item Run Algorithm~\ref{alg:zero-on-subcube} on $f_3$ with $d = |H|-1$ and $\overline\kappa$ variables
+\end{enumerate}
+\end{algorithm}
+
+\smallskip
+
+\begin{remark} Algorithm~\ref{alg:ntime-pcp} yields the following complexity analysis. Throughout, we use $m,n = O(\log T)$ and $|\phi| = \poly(\log T)$ from Lemma~\ref{lem:ntime-osat}, and $|\mathbb F| = \poly(|H|)$, i.e. $\log|\mathbb F| = O(\log|H|)$.
+
+\smallskip
+\textbf{Proof length.} The proof consists of the evaluation table of $\pi_{\hat A}$ together with the three strategy tables, giving total proof length $\ell = |\mathbb F|^{O(\overline m + \overline n)} \cdot \poly(|\phi|, |H|)$. Since:
+\[
+    |\mathbb F|^{\overline m + \overline n} = 2^{(m+n)\log|\mathbb F| / \log|H|} = 2^{O(m+n)} = \poly(T)
+\]
+we have $\ell = \poly(T)$.
+
+\smallskip
+\textbf{Query complexity.} The three sumchecks make $O\bigl((\overline m + 3\overline n)\,|\phi|\,|H|\bigr)$ queries in total. Evaluating $f_1$, $f_2$ and $f_3$ at their final challenge points costs $1$, $3$ and $1$ queries into $\pi_{\hat A}$, giving a total query complexity of $q = \poly(\log T)$.
+
+\smallskip
+\textbf{Randomness complexity.} The verifier samples $O(\overline m + \overline n + \overline\kappa)$ field elements, using:
+\[
+    O\bigl((\overline m + \overline n + \overline\kappa)\log|\mathbb F|\bigr) = O(m + n + \log\kappa) = O(\log T)
+\]
+random bits, where $\log\kappa = O(\log|x|) \le O(\log T)$.
+
+\smallskip
+\textbf{Running time.} Computing $R(x)$ takes $\poly(|x|, \log T)$ time. Computing $C$, evaluating it at the final challenge point of the second sumcheck, and running all three sumchecks takes $\poly(|\phi|, |H|) = \poly(\log T)$ time. Evaluating $\hat z$ takes $\poly(\kappa) = \poly(|x|)$ time. The total running time is $\poly(|x|, \log T)$.
+\end{remark}
+
+\begin{remark}
+\label{rem:ntime-lowdeg-test}
+As in Remark~\ref{rem:osat-multilinear-test}, the above analysis assumes that $f_{\pi_{\hat A}}$ is the evaluation table of a function $\hat A$ of individual degree $< |H|$. Bridging this gap requires the addition of a low-degree test, together with self-correction, in exactly the same way as in Remark~\ref{rem:qesat-lde-lowdeg-test}. The test contributes $\poly(\overline n, |H|) = \poly(\log T)$ queries and $O(\overline n \log|\mathbb F|) = O(\log T)$ random bits, so the parameters above are unchanged.
+\end{remark}
+
+\begin{proof}[Proof of Theorem~\ref{thm:ntime-pcp}]
+We verify completeness and soundness for Algorithm~\ref{alg:ntime-pcp}.
+
+\medskip
+\textbf{Completeness.} Suppose $x \in L$. By Lemma~\ref{lem:ntime-osat}, $(m,n,\phi,z) \in \OSAT$ with some witness $A$. Let $\pi_{\hat A}$ be the low-degree extension over $H$ of $v \mapsto A(\mathrm{bin}(v))$, and let $\pi_{sc}^{(1)}$, $\pi_{sc}^{(2)}$ and $\pi_{sc}^{(3)}$ be the strategy tables of the honest sumcheck prover. By Lemma~\ref{lem:osat-arith-h}, $f_1$, $f_2$ and $f_3$ vanish on their respective subcubes. Thus, by completeness of Algorithm~\ref{alg:zero-on-subcube}, all three runs accept.
+
+The verifier accepts with probability $1$.
+
+\medskip
+\textbf{Soundness.} Suppose $x \notin L$, so $(m,n,\phi,z) \notin \OSAT$ by Lemma~\ref{lem:ntime-osat}. Fix any proof $\bigl(\pi_{\hat A}, \tilde\pi_{sc}^{(1)}, \tilde\pi_{sc}^{(2)}, \tilde\pi_{sc}^{(3)}\bigr)$, where $\pi_{\hat A}$ is the evaluation table of some $\hat A$ of individual degree $< |H|$. The proof is fixed before the verifier's randomness is sampled. By Lemma~\ref{lem:osat-arith-h}, we have the following cases:
+\begin{enumerate}[label=\textit{Case \arabic*.}, leftmargin=*, itemsep=4pt, topsep=4pt]
+    \item \textbf{$\hat A$ is not boolean on $H^{\overline n}$.}\;
+          Then $f_1|_{H^{\overline n}} \not\equiv 0$, so by Algorithm~\ref{alg:zero-on-subcube}, the first run accepts with probability at most $\frac{6\overline n|H|}{|\mathbb F|}$.
+
+    \item \textbf{$\hat A$ is boolean on $H^{\overline n}$ but does not begin with $z$.}\;
+          Then $f_3|_{H^{\overline\kappa}} \not\equiv 0$, so by Algorithm~\ref{alg:zero-on-subcube}, the third run accepts with probability at most $\frac{4\overline\kappa|H|}{|\mathbb F|}$.
+
+    \item \textbf{$\hat A$ is boolean on $H^{\overline n}$ and begins with $z$.}\;
+          Since $(m,n,\phi,z) \notin \OSAT$, condition (ii) of Lemma~\ref{lem:osat-arith-h} must fail, so $f_2|_{H^{\overline m + 3\overline n}} \not\equiv 0$. By Algorithm~\ref{alg:zero-on-subcube}, the second run accepts with probability at most $\frac{2(\overline m + 3\overline n)(|\phi|+1)|H|}{|\mathbb F|}$.
+\end{enumerate}
+The verifier only accepts if all three runs accept. Therefore:
+\[
+    \Pr\bigl[V^{\tilde\pi}(x;r,\gamma) = 1\bigr] \le \tfrac{2(\overline m + 3\overline n + \overline\kappa)(|\phi|+3)|H|}{|\mathbb F|}
+\]
+Since $\overline m, \overline n, \overline\kappa, |\phi| = \poly(|H|)$, taking $|\mathbb F| = \poly(|H|)$ sufficiently large makes this at most $\tfrac12$.
+\end{proof}
+
 \bibliographystyle{alpha}
 \bibliography{references}
 
